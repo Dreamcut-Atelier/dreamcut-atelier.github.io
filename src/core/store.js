@@ -1,4 +1,5 @@
 // 全局状态、事件总线、撤销/重做、本地自动保存
+import { store } from './persist.js';
 import { bumpUid } from './geom.js';
 import { isSize, isOldSize } from '../body/sizes.js';
 
@@ -82,16 +83,16 @@ export function loadProject(text) {
 }
 
 let saveTimer = 0;
-function autosave() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { localStorage.setItem('atelier.project', projectJSON()); } catch (e) { /* 存储不可用时忽略 */ } }, 600);
-}
+const writeProject = () => { saveTimer = 0; try { store.setItem('atelier.project', projectJSON()); } catch (e) { console.warn('自动存档失败', e); } };
+function autosave() { clearTimeout(saveTimer); saveTimer = setTimeout(writeProject, 600); }
+/** 关页面、切到别的 App 时：还没写的改动马上写掉 */
+export function flushAutosave() { if (saveTimer) { clearTimeout(saveTimer); writeProject(); } }
 export function loadAutosave() {
-  try { const t = localStorage.getItem('atelier.project'); if (t) { loadProject(t); return true; } } catch (e) { /* 忽略 */ }
+  try { const t = store.getItem('atelier.project'); if (t) { loadProject(t); return true; } } catch (e) { /* 忽略 */ }
   return false;
 }
-export function saveWardrobe() { try { localStorage.setItem('atelier.wardrobe', JSON.stringify(state.wardrobe.slice(-24))); } catch (e) { /* 忽略 */ } }
-export function loadWardrobe() { try { state.wardrobe = JSON.parse(localStorage.getItem('atelier.wardrobe') || '[]'); } catch (e) { state.wardrobe = []; } state.wardrobe.forEach((w, i) => { if (!w.id) w.id = 'w' + (w.date || i).toString(36) + i; }); }
+export function saveWardrobe() { try { store.setItem('atelier.wardrobe', JSON.stringify(state.wardrobe.slice(-24))); } catch (e) { /* 忽略 */ } }
+export function loadWardrobe() { try { state.wardrobe = JSON.parse(store.getItem('atelier.wardrobe') || '[]'); } catch (e) { state.wardrobe = []; } state.wardrobe.forEach((w, i) => { if (!w.id) w.id = 'w' + (w.date || i).toString(36) + i; }); }
 
 /** 从衣橱删除一件或多件作品 */
 export function removeWardrobe(ids) { const set = new Set([].concat(ids)); state.wardrobe = state.wardrobe.filter(w => !set.has(w.id)); saveWardrobe(); }

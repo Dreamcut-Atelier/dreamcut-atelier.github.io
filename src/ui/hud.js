@@ -1,3 +1,4 @@
+import { store, guest } from '../core/persist.js';
 import { openPractice, practiceStats } from './practice.js';
 import { pickGames, getGame, addSkill, skillBonus, skillsHTML, fineUnlocked, FINE_MIN, skillLv, SKILLS } from './craft.js';
 import { money, moneyText, COIN, tape, PIN, stamp, CHALK_TICK } from './motif.js';
@@ -32,7 +33,7 @@ export const refreshX = () => X && X.refresh();
 
 export function initHUD(ctx) {
   X = ctx;
-  try { Object.assign(session, JSON.parse(localStorage.getItem('atelier.session') || '{}')); } catch (e) { /* 忽略 */ }
+  try { Object.assign(session, JSON.parse(store.getItem('atelier.session') || '{}')); } catch (e) { /* 忽略 */ }
   if (session.order) session.order.sizeId = toSize(session.order.gender, session.order.sizeId);   // 以前接的订单：尺码换成现在的美国尺码
   if (session.week && session.week.endAt < Date.now()) session.week = null, session.mode = session.mode === 'week' ? 'free' : session.mode;
   document.getElementById('bPlay').onclick = openMap;
@@ -46,7 +47,7 @@ export function initHUD(ctx) {
   setInterval(() => { renderQuest(); }, 700);
   setTimeout(openMap, 300);
 }
-const saveSession = () => { try { localStorage.setItem('atelier.session', JSON.stringify(session)); } catch (e) { /* 忽略 */ } };
+const saveSession = () => { try { store.setItem('atelier.session', JSON.stringify(session)); } catch (e) { /* 忽略 */ } };
 
 export function renderTop() {
   const L = level();
@@ -115,7 +116,7 @@ function openMapNow() {
     kiosk: st && st.n >= EVENT_GOAL && !st.claimed ? '可领奖' : `第${tr.key.week}周`, boutique: profile.brand ? '' : '可创立', station: profile.travel.passes.length ? '' : '新',
   });
   const h = new Date().getHours();
-  document.getElementById('mapHello').textContent = `${h < 11 ? '早上好' : h < 18 ? '下午好' : '晚上好'}，${profile.brand ? profile.brand.name + ' 的主理人' : level().zh}`;
+  document.getElementById('mapHello').textContent = `${h < 11 ? '早上好' : h < 18 ? '下午好' : '晚上好'}，${profile.brand ? profile.brand.name + ' 的主理人' : level().zh + ' · 游客 ' + guest.id}`;
   document.getElementById('mapSub').textContent = `Lv.${level().n} · ${profile.coins} 纽扣 · 已交付 ${profile.delivered} 单 · 点击建筑或名牌进入 · 拖动旋转视角`;
   document.getElementById('mapSbx').checked = !!profile.sandbox;
   const evb = document.getElementById('mapEvt');
@@ -328,10 +329,10 @@ function submitWeek() {
 // ---------- 任务卡（3D 窗口左上）：可拖动、可收起 ----------
 function initQuestCard() {
   const q = document.getElementById('quest'), bar = document.getElementById('qbar'), btn = document.getElementById('qMin');
-  let st = {}; try { st = JSON.parse(localStorage.getItem('atelier.quest') || '{}'); } catch (e) { /* 忽略 */ }
+  let st = {}; try { st = JSON.parse(store.getItem('atelier.quest') || '{}'); } catch (e) { /* 忽略 */ }
   // 手机横屏屏幕矮：任务卡默认收起，点「＋」展开
   if (st.min === undefined && window.matchMedia && (window.matchMedia('(max-height: 500px)').matches || window.matchMedia('(pointer: coarse) and (orientation: portrait)').matches)) st.min = true;
-  const save = () => { try { localStorage.setItem('atelier.quest', JSON.stringify(st)); } catch (e) { /* 忽略 */ } };
+  const save = () => { try { store.setItem('atelier.quest', JSON.stringify(st)); } catch (e) { /* 忽略 */ } };
   const apply = () => {
     q.classList.toggle('min', !!st.min); btn.textContent = st.min ? '＋' : '—';
     if (st.x != null) { const P = q.parentElement.getBoundingClientRect(); q.style.left = Math.max(0, Math.min(P.width - 120, st.x)) + 'px'; q.style.top = Math.max(0, Math.min(P.height - 40, st.y)) + 'px'; }

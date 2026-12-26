@@ -1,5 +1,6 @@
 // 裁梦工坊 · 应用入口：把人台、制版、布料模拟、三维预览、2D 编辑器、面板和导出串起来
-import { state, on, commit, undo, redo, resetHistory, projectJSON, loadProject, loadAutosave, loadWardrobe, saveWardrobe, pieceById, canUndo, canRedo } from './core/store.js';
+import { store, guest, keepForever, onSaveFail } from './core/persist.js';
+import { state, on, commit, undo, redo, resetHistory, projectJSON, loadProject, loadAutosave, flushAutosave, loadWardrobe, saveWardrobe, pieceById, canUndo, canRedo } from './core/store.js';
 import { setUnit } from './core/units.js';
 import { uid, bbox } from './core/geom.js';
 import { createBody } from './body/bodyModel.js';
@@ -181,6 +182,7 @@ const api = {
     if (patch.id && !canUseFabric(patch.id)) { const fc = getFabric(patch.id).city; if (fc) { if (visited(fc)) openCity(fc); else openStation(); } else openShop('fabric', patch.id); return; }
     if (patch.id && patch.id !== state.fabric.id) { applyFabricPhysics(patch.id); state.fabric.id = patch.id; applyPhysicsParams(); viewer.refreshThickness(); G && G.sim.wake(); }
     Object.assign(state.fabric, patch);
+    if (patch.image && !preview) keepPrint(patch.image);
     if (patch.image === undefined && patch.print && patch.print !== 'upload') state.fabric.image = null;
     viewer.meshes.forEach(m => m.material = matFor(m.userData.inst));
     if (viewer.flat) viewer.buildFlat();
@@ -402,6 +404,14 @@ async function upgradeLegacy() {
   rebuildBody(); newGarment(state.garmentId); rebuild(false); editor.fit(); viewer.frame(); commit('Armstrong 制版'); resetHistory(); refreshAll();   // 先 commit 才会写自动存档，否则下次打开又转一遍
   toast(`已按 Armstrong 重新制版（${state.sizeId}）。原来的纸样存进了纸样仓库`);
 }
+/** 上传的印花照片：缩到 1024 存一份，下次打开还在 */
+function keepPrint(im) {
+  try { const k = Math.min(1, 1024 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); store.setItem('atelier.print', c.toDataURL('image/webp', 0.9)); } catch (e) { console.warn(e); }
+}
+function restorePrint() {
+  const src = state.fabric.print === 'upload' && !state.fabric.image && store.getItem('atelier.print'); if (!src) return;
+  const im = new Image(); im.onload = () => { if (state.fabric.print === 'upload' && !state.fabric.image) api.setFabric({ print: 'upload', image: im }, true); }; im.src = src;
+}
 function boot() {
   loadWardrobe(); loadProfile();
   state.flags = {};
@@ -444,6 +454,12 @@ function boot() {
     },
   });
   if (state.legacy) upgradeLegacy();
+  restorePrint();
+  // 游客存档：离开页面前把没写的改动写掉；写不进去时说明原因
+  addEventListener('pagehide', flushAutosave);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushAutosave(); });
+  addEventListener('pointerdown', keepForever, { once: true });
+  onSaveFail(() => toast('这个浏览器不让保存记录（可能是无痕模式或空间满了），关掉后进度会丢'));
   window.__atelier = { state, get G() { return G; }, viewer, editor, api, rebuild };
 }
 
@@ -651,17 +667,17 @@ function bindUI() {
   $('#mGrade').onclick = () => { if (!state.pieces.length) { toast('还没有纸样可以放码'); return; } openGrading(extra); };
   $('#mTech').onclick = () => { if (!state.pieces.length) { toast('还没有纸样'); return; } openTechPack(extra); };
   // 触屏：首次提示长按抓布料
-  if (isTouch) setTimeout(() => { try { if (!localStorage.getItem('atelier.touchHint')) { localStorage.setItem('atelier.touchHint', '1'); toast('3D 里单指旋转、双指缩放；在衣服上长按就能抓起布料拖动'); } } catch (_) {} }, 2500);
+  if (isTouch) setTimeout(() => { try { if (!store.getItem('atelier.touchHint')) { store.setItem('atelier.touchHint', '1'); toast('3D 里单指旋转、双指缩放；在衣服上长按就能抓起布料拖动'); } } catch (_) {} }, 2500);
   initGlossary({ ...api, showTab: openSideTab, toast, openShop, openCity, openStation });
   initVault({ ...api, toast });
   $('#bVault').onclick = () => openVault();
   $('#bRedress').onclick = () => redress('已按当前纸样重新穿上（纸样没有改动）');
-  { let on = true; try { on = localStorage.getItem('atelier.drag') !== '0'; } catch (_) {}
+  { let on = true; try { on = store.getItem('atelier.drag') !== '0'; } catch (_) {}
     viewer.setDragMode(on); $('#bDrag').classList.toggle('on', on); }
-  $('#bDrag').onclick = () => { const on = !viewer.dragMode; viewer.setDragMode(on); $('#bDrag').classList.toggle('on', on); try { localStorage.setItem('atelier.drag', on ? '1' : '0'); } catch (_) {}
+  $('#bDrag').onclick = () => { const on = !viewer.dragMode; viewer.setDragMode(on); $('#bDrag').classList.toggle('on', on); try { store.setItem('atelier.drag', on ? '1' : '0'); } catch (_) {}
     toast(on ? '已开启：在衣服上按住左键拖动布料；空白处或右键拖动旋转，Ctrl + 左键平移' : '已关闭拖布料：左键在哪里拖都是旋转视角'); };
   viewer.onDragEnd = () => { checkedG = null; };
-  viewer.onDragStart = () => { try { if (!localStorage.getItem('atelier.dragHint')) { localStorage.setItem('atelier.dragHint', '1'); toast('正在拖布料。想旋转视角：在空白处拖，或用右键拖'); } } catch (_) {} };
+  viewer.onDragStart = () => { try { if (!store.getItem('atelier.dragHint')) { store.setItem('atelier.dragHint', '1'); toast('正在拖布料。想旋转视角：在空白处拖，或用右键拖'); } } catch (_) {} };
   $('#bCheck').onclick = () => { const p = $('#fitPanel'); p.hidden = !p.hidden; if (!p.hidden) runFitCheck(true); };
   $('#bResetView').onclick = () => { viewer.frame(); viewer.setView(20); $('#rotRange').value = 20; };
   // 移动端
@@ -673,7 +689,7 @@ function bindUI() {
   $('#app').dataset.m = '3d';
   // 左右窗格拖动调宽
   const app = $('#app');
-  let lay = {}; try { lay = JSON.parse(localStorage.getItem('atelier.layout') || '{}'); } catch (e) { /* 忽略 */ }
+  let lay = {}; try { lay = JSON.parse(store.getItem('atelier.layout') || '{}'); } catch (e) { /* 忽略 */ }
   const applyLay = () => { if (lay.side) app.style.setProperty('--wSide', lay.side + 'px'); else app.style.removeProperty('--wSide'); if (lay.w3d) app.style.setProperty('--w3d', lay.w3d + 'px'); else app.style.removeProperty('--w3d'); };
   applyLay();
   for (const [id, key] of [['#split1', 'side'], ['#split2', 'w3d']]) {
@@ -685,8 +701,8 @@ function bindUI() {
       else { const side = $('#side').getBoundingClientRect().width; lay.w3d = Math.round(Math.max(260, Math.min(r.width - side - 240, r.right - e.clientX))); }
       applyLay();
     });
-    sp.addEventListener('pointerup', () => { on = false; sp.classList.remove('on'); try { localStorage.setItem('atelier.layout', JSON.stringify(lay)); } catch (e) { /* 忽略 */ } editor.fit(); });
-    sp.addEventListener('dblclick', () => { delete lay[key]; applyLay(); try { localStorage.setItem('atelier.layout', JSON.stringify(lay)); } catch (e) { /* 忽略 */ } editor.fit(); });
+    sp.addEventListener('pointerup', () => { on = false; sp.classList.remove('on'); try { store.setItem('atelier.layout', JSON.stringify(lay)); } catch (e) { /* 忽略 */ } editor.fit(); });
+    sp.addEventListener('dblclick', () => { delete lay[key]; applyLay(); try { store.setItem('atelier.layout', JSON.stringify(lay)); } catch (e) { /* 忽略 */ } editor.fit(); });
   }
   // Esc：从最上层开始，每按一次关掉一层（名词卡片 → 菜单 → 检查面板 → 导入/导出 → 弹窗 → 摄影棚 → 走秀结果 → 小镇）
   document.addEventListener('keydown', e => {
@@ -727,7 +743,7 @@ boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window && !/claude\.ai|claudeusercontent/.test(location.hostname)) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   // 网站更新后，开着的页面还是旧版：隔一会儿看一下 version.json，有新版就在左下角提示刷新
-  const BUILD = '2026-12-26b';
+  const BUILD = '2026-12-26c';
   let shown = false;
   const check = () => {
     if (shown || document.hidden) return;

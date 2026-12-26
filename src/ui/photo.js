@@ -1,4 +1,5 @@
 // 摄影棚：机位 × 灯光 × 背景 × 封面版式 × 滤镜 → 生成杂志封面 / 海报 / 卡牌 / 拍立得，存进展览馆或下载
+import { store } from '../core/persist.js';
 import { state } from '../core/store.js';
 import { designCtx } from '../game/context.js';
 import { profile, saveProfile, earn } from '../game/progress.js';
@@ -14,8 +15,8 @@ const BGS = [['paper', '无缝背景纸'], ['paris', '巴黎街角'], ['garden',
 const PAPERS = ['#f3e6da', '#f6d7e1', '#e8dcf6', '#d9e6d6', '#2a2630'];
 const LAYOUTS = [['mag', '杂志封面'], ['poster', '系列海报'], ['card', '暖暖卡牌'], ['polaroid', '拍立得']];
 const FILTERS = [['none', '原片'], ['film', '胶片'], ['soft', '柔焦'], ['bw', '黑白'], ['vintage', '复古']];
-export const loadPhotos = () => { try { return JSON.parse(localStorage.getItem('atelier.photos') || '[]'); } catch (e) { return []; } };
-const savePhotos = list => { for (let n = list.length; n > 0; n--) { try { localStorage.setItem('atelier.photos', JSON.stringify(list.slice(-n))); return n; } catch (e) { /* 存储满：少存几张 */ } } return 0; };
+export const loadPhotos = () => { try { return JSON.parse(store.getItem('atelier.photos') || '[]'); } catch (e) { return []; } };
+const savePhotos = list => { for (let n = list.length; n > 0; n--) { try { store.setItem('atelier.photos', JSON.stringify(list.slice(-n))); return n; } catch (e) { /* 存储满：少存几张 */ } } return 0; };
 
 let X = null, el = null, raw = null, rawKey = '', busy = false;
 const o = { shot: 'full', angle: 0, light: 'dream', bg: 'paper', paper: PAPERS[0], layout: 'mag', filter: 'none', title: '', sub: '', mast: '' };

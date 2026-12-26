@@ -1,10 +1,11 @@
 // 音效：全部用 Web Audio 现场合成，不需要音频文件
+import { store } from '../core/persist.js';
 // 剪布声 snip、缝纫机哒哒声 sew、熨斗蒸汽声 steam、珠针落盒声 pin、盖章 thunk、翻纸 paper
 let ctx = null, master = null, noiseBuf = null;
 let on = true;
-try { on = localStorage.getItem('atelier.sound') !== '0'; } catch (_) {}
+try { on = store.getItem('atelier.sound') !== '0'; } catch (_) {}
 export const soundOn = () => on;
-export function setSound(v) { on = !!v; try { localStorage.setItem('atelier.sound', on ? '1' : '0'); } catch (_) {} }
+export function setSound(v) { on = !!v; try { store.setItem('atelier.sound', on ? '1' : '0'); } catch (_) {} }
 
 function ac() {
   if (!on) return null;

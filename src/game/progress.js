@@ -1,4 +1,5 @@
 // 玩家进度：纽扣、经验/等级、口碑、已购面料与配件、关卡记录；本地保存
+import { store } from '../core/persist.js';
 import { FABRICS, getFabric } from '../render/fabrics.js';
 import { TRIM_PRICE } from '../render/trims.js';
 import { CITY_DYES } from './travel.js';
@@ -45,12 +46,12 @@ export const profile = {
   brand: null, // { name, logo, color, style, fans, launches: [] }
 };
 export function loadProfile() {
-  try { Object.assign(profile, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 忽略 */ }
+  try { Object.assign(profile, JSON.parse(store.getItem(KEY) || '{}')); } catch (e) { /* 忽略 */ }
   profile.owned = { fabrics: [], trims: [], dyes: [], garments: [], mixed: [], ...(profile.owned || {}) };
   profile.week = { played: 0, wins: 0, best: 0, ...(profile.week || {}) };
   profile.travel = { passes: [], stamps: [], ...(profile.travel || {}) };
 }
-export function saveProfile() { try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch (e) { /* 忽略 */ } }
+export function saveProfile() { try { store.setItem(KEY, JSON.stringify(profile)); } catch (e) { /* 忽略 */ } }
 
 export function level() {
   let i = 0; while (i < LEVELS.length - 1 && profile.xp >= LEVELS[i + 1].xp) i++;

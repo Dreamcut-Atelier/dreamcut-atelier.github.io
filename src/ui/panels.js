@@ -1,3 +1,4 @@
+import { guest } from '../core/persist.js';
 import { money, moneyText, COIN, tape, PIN, stamp, CHALK_TICK } from './motif.js';
 // 左侧面板：服型 / 面料 / 配件 / 衣片 / 物理 / 人台 / 挑战
 import { state, pieceById, removeWardrobe } from '../core/store.js';
@@ -290,7 +291,8 @@ function game() {
   const mode = { free: '自由创作', studio: '工作室接单', career: '设计师生涯', week: '时装周' }[session.mode] || '自由创作';
   const wardrobe = state.wardrobe.slice().reverse().map(w => `<figure class="wfig" data-wid="${w.id}"><img src="${w.img}" alt="${esc(w.name)}"><figcaption>${esc(w.name)} <span class="stars" style="font-size:11px">${'★'.repeat(w.stars || 0)}</span>${w.launched ? ' <small class="wl">已发布</small>' : ''}</figcaption><button class="wdel" data-wdel="${w.id}" title="从衣橱删除" aria-label="删除 ${esc(w.name)}">✕</button></figure>`).join('');
   return `<h3>我的工作室</h3>
-    <div class="kv"><span>称号</span><b>${esc(L.zh)} · Lv.${L.n}</b><span>纽扣</span><b>${profile.coins}</b><span>经验</span><b>${profile.xp}${L.next ? ' / ' + L.next.xp : ''}</b><span>已交付</span><b>${profile.delivered} 单</b><span>时装周</span><b>${profile.week.played} 场 · 冠军 ${profile.week.wins} 次</b><span>当前玩法</span><b>${mode}</b></div>
+    <div class="kv"><span>称号</span><b>${esc(L.zh)} · Lv.${L.n}</b><span>纽扣</span><b>${profile.coins}</b><span>经验</span><b>${profile.xp}${L.next ? ' / ' + L.next.xp : ''}</b><span>已交付</span><b>${profile.delivered} 单</b><span>时装周</span><b>${profile.week.played} 场 · 冠军 ${profile.week.wins} 次</b><span>当前玩法</span><b>${mode}</b><span>我的记录</span><b>游客 ${guest.id}</b></div>
+    <p class="note">不用登录。记录自动保存在这台设备的这个浏览器里，关掉再打开会接着上次的进度；别人用自己的设备打开，是他们自己的记录。清除浏览器数据或用无痕模式会丢失记录。</p>
     <div class="list" style="margin-top:10px">
       <button class="li" data-go="map"><span class="grow"><b>回到小镇地图</b><br><small style="color:var(--mute)">工作室、商城、秀场、染坊、展览馆、咖啡馆</small></span></button>
       <button class="li" data-go="vault"><span class="grow"><b>纸样仓库</b><br><small style="color:var(--mute)">保存 / 打开做过的纸样，同类订单可直接选用交付</small></span></button>

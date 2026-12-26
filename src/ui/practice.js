@@ -1,5 +1,6 @@
 // 工艺学堂：练习场。所有做工小游戏随时练，不用接单；分数不算进做工技能，只记个人最佳。
 // 自由练习（难度、练习面料）· 教学关 · 计时挑战 · 每日一题 · 立裁课程 · 我的记录与徽章
+import { store } from '../core/persist.js';
 import { state } from '../core/store.js';
 import { GAMES, getGame } from './craft.js';
 import { difficulty } from './minigames.js';
@@ -10,9 +11,9 @@ import * as sfx from './sfx.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'atelier.practice';
-const load = () => { try { return { best: {}, hist: {}, badges: [], tut: [], lessons: [], fabrics: {}, daily: {}, streak: 0, challengeBest: 0, plays: 0, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { return { best: {}, hist: {}, badges: [], tut: [], lessons: [], fabrics: {}, daily: {}, streak: 0, challengeBest: 0, plays: 0 }; } };
+const load = () => { try { return { best: {}, hist: {}, badges: [], tut: [], lessons: [], fabrics: {}, daily: {}, streak: 0, challengeBest: 0, plays: 0, ...JSON.parse(store.getItem(KEY) || '{}') }; } catch (e) { return { best: {}, hist: {}, badges: [], tut: [], lessons: [], fabrics: {}, daily: {}, streak: 0, challengeBest: 0, plays: 0 }; } };
 let P = load();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* 忽略 */ } };
+const save = () => { try { store.setItem(KEY, JSON.stringify(P)); } catch (e) { /* 忽略 */ } };
 const today = () => new Date().toISOString().slice(0, 10);
 
 const DIFFS = ['简单', '普通', '困难'];

@@ -3,6 +3,7 @@
 // 每个立裁项目自动保存（坯布在人台上的样子、针、省、划粉、已取下的布块和版本），随时可以接着做。
 // 坯布一开始是平的，剪下来的形状在坯布原来的平面坐标里就是平面纸样（真实立裁也是这样取下来修顺的）。
 // 只读取人台和制版工具，不改动原来的打版、导出代码。
+import { store } from '../core/persist.js';
 import * as THREE from 'three';
 import { OrbitControls } from '../../vendor/OrbitControls.js';
 import { RoomEnvironment } from '../../vendor/RoomEnvironment.js';
@@ -174,8 +175,10 @@ export async function openDrape(X, opts = {}) {
       try { await putProject(S.proj); showSaved('已自动保存'); } catch (e) { console.error(e); showSaved('保存失败：浏览器存储空间不足'); }
     };
     if (immediate) return go();
-    saveT = setTimeout(go, 700); return Promise.resolve();
+    saveT = setTimeout(() => { saveT = 0; go(); }, 700); return Promise.resolve();
   }
+  const onHide = () => { if (!root.isConnected) { document.removeEventListener('visibilitychange', onHide); return; } if (document.hidden && saveT) { saveT = 0; saveSoon(true); } };
+  document.addEventListener('visibilitychange', onHide);
   function thumb() { const c = document.createElement('canvas'), src = renderer.domElement, h = 120, w = Math.max(1, Math.round(h * src.width / Math.max(1, src.height))); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.7); }
 
   // ---------- 坯布 ----------
@@ -834,7 +837,7 @@ export async function openDrape(X, opts = {}) {
 
 
   // ---------- 新手模式：分步向导、帮我做、示范动画、第一次的图示 ----------
-  const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; };
+  const LS = (k, v) => { try { if (v === undefined) return store.getItem(k); store.setItem(k, v); } catch (e) { return null; } return null; };
   S.mode = LS('atelier.drapeMode') || 'easy';
   const easy = () => S.mode === 'easy' && !(S.proj && S.proj.lesson);
   const markMode = () => root.querySelectorAll('.dwmode button').forEach(b => b.classList.toggle('on', b.dataset.mode === S.mode));
