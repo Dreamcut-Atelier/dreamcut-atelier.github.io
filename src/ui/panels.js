@@ -3,10 +3,10 @@ import { money, moneyText, COIN, tape, PIN, stamp, CHALK_TICK } from './motif.js
 import { state, pieceById, removeWardrobe } from '../core/store.js';
 import { toDisplay, fromDisplay, unitLabel, unitStep, fmt } from '../core/units.js';
 import { GARMENTS, getGarment, CATS } from '../patterns/blocks.js';
-import { SYSTEMS, getSystem } from '../patterns/systems.js';
+import { SYSTEM } from '../patterns/systems.js';
 import { FABRICS, PRINTS, getFabric, FABRIC_GROUPS } from '../render/fabrics.js';
 import { TRIMS, EDGE_TRIMS, TRIM_GROUPS } from '../render/trims.js';
-import { MEASURE_FIELDS, sizesFor, chartOf, systemOfSize, SIZES } from '../body/sizes.js';
+import { MEASURE_FIELDS, sizesFor, CHART_ZH } from '../body/sizes.js';
 import { canUseFabric, canUseTrim, canUseGarment, GARMENT_LEVEL, profile, level, ownedDyes, canFreeColor, DYES } from '../game/progress.js';
 import { fabricThumb, trimThumb, edgeThumb } from '../render/thumbs.js';
 import { TRIM_PRICE } from '../render/trims.js';
@@ -65,26 +65,23 @@ function paramRow(p) {
 function garment() {
   const g = getGarment(state.garmentId);
   if (!gcat) gcat = g.cat;
-  const sys = getSystem(state.system);
   const card = x => { const ok = canUseGarment(x.id); return `<button class="card ${x.id === state.garmentId ? 'on' : ''} ${ok ? '' : 'locked'}" data-g="${x.id}">${thumbs[x.id] || '<svg></svg>'}<div><b>${esc(x.zh)}</b><small>${esc(x.desc)}</small>${ok ? '' : `<span class="lk">Lv.${GARMENT_LEVEL[x.id] || 1} 解锁</span>`}</div></button>`; };
   const groups = [];
   for (const p of g.params) { const k = p.g || '其他'; let gr = groups.find(x => x[0] === k); if (!gr) groups.push(gr = [k, []]); gr[1].push(p); }
   const formulas = (state.formulas || []).map(([zh, f, v]) => `<tr><td>${esc(zh)}</td><td>${esc(f)}</td><td>${v ? (/[°%]/.test(zh) ? v : fmt(v)) : ''}</td></tr>`).join('');
-  return `<h3>制版体系</h3>
-    <div class="seg sys" id="sysSeg">${SYSTEMS.map(x => `<button data-sys="${x.id}" class="${x.id === state.system ? 'on' : ''}" title="${esc(x.note)}">${esc(x.short)}</button>`).join('')}</div>
-    <p class="note">${esc(sys.note)}</p>
+  return `<h3>制版方法 · Armstrong</h3>
+    <p class="note">${esc(SYSTEM.note)}</p>
     <h3>服型</h3>
     <div class="chips" id="catChips">${CATS.map(([k, zh]) => `<button data-cat="${k}" class="${gcat === k ? 'on' : ''}">${esc(zh)}</button>`).join('')}</div>
     <div class="cards">${GARMENTS.filter(x => x.cat === gcat).map(card).join('')}</div>
-    <h3>部位修改 · ${esc(g.zh)}</h3><p class="note">每个部位都能调；改参数会按当前体系重新制版（手动拖过的点会被覆盖，可撤销）。想自由改形状：在 2D 窗口选中衣片，用「编辑点」或拖缩放框。</p>
+    <h3>部位修改 · ${esc(g.zh)}</h3><p class="note">每个部位都能调；改参数会按 Armstrong 重新制版（手动拖过的点会被覆盖，可撤销）。想自由改形状：在 2D 窗口选中衣片，用「编辑点」或拖缩放框。</p>
     ${groups.map(([k, ps]) => `<details class="pgrp" data-grp="${esc(k)}" ${openGroups.has(k) || groups.length <= 2 ? 'open' : ''}><summary>${esc(k)}<small>${ps.length} 项</small></summary>${ps.map(paramRow).join('')}</details>`).join('')}
     <div class="row2"><button id="pReset">恢复默认参数</button></div>
-    ${formulas ? `<details class="pgrp fx"><summary>制版公式 · ${esc(sys.short)}<small>核对用</small></summary><table class="fxt"><thead><tr><th>部位</th><th>公式</th><th>${unitLabel()}</th></tr></thead><tbody>${formulas}</tbody></table><p class="note">公式按常见教材整理；如果和你用的教材不一致，告诉我具体哪一条，我来改。</p></details>` : ''}`;
+    ${formulas ? `<details class="pgrp fx"><summary>制版公式 · Armstrong<small>核对用</small></summary><table class="fxt"><thead><tr><th>部位</th><th>公式</th><th>${unitLabel()}</th></tr></thead><tbody>${formulas}</tbody></table><p class="note">公式按常见教材整理；如果和你用的教材不一致，告诉我具体哪一条，我来改。</p></details>` : ''}`;
 }
 const bind = {};
 bind.garment = () => {
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => api.setGarment(b.dataset.g));
-  el.querySelectorAll('[data-sys]').forEach(b => b.onclick = () => api.setSystem(b.dataset.sys));
   el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { gcat = b.dataset.cat; render(); });
   el.querySelectorAll('details.pgrp').forEach(d => d.ontoggle = () => { if (d.dataset.grp) { if (d.open) openGroups.add(d.dataset.grp); else openGroups.delete(d.dataset.grp); } });
   el.querySelectorAll('[data-p]').forEach(r => {
@@ -269,13 +266,12 @@ function body() {
   const fields = MEASURE_FIELDS.map(f => `<div class="row"><span>${f.zh}</span><input type="number" data-m="${f.key}" step="${state.unit === 'in' ? 0.25 : 0.5}" value="${toDisplay(state.M[f.key]).toFixed(state.unit === 'in' ? 2 : 1)}"><output>${U}</output></div>`).join('');
   return `<h3>人台</h3>
     <div class="seg" style="margin-bottom:10px"><button data-gd="female" class="${state.gender === 'female' ? 'on' : ''}">女性人台</button><button data-gd="male" class="${state.gender === 'male' ? 'on' : ''}">男性人台</button></div>
-    <h3>号型</h3><p class="note">「${esc(getSystem(state.system).short)}」用它自己的尺码表：${esc(state.gender === 'male' ? chartOf('gb').zh : chartOf(state.system).zh)}${state.gender === 'male' && state.system !== 'gb' ? '（男装统一用国标）' : ''}。也可以直接输入你们课上用的尺寸。</p>
-    <div class="chips">${sizesFor(state.gender, state.system).map(s => `<button data-sz="${s.id}" class="${s.id === state.sizeId ? 'on' : ''}">${esc(s.label || s.id)}</button>`).join('')}<button data-sz="custom" class="${state.sizeId === 'custom' ? 'on' : ''}">自定义</button></div>
-    ${!sizesFor(state.gender, state.system).some(s => s.id === state.sizeId) && state.sizeId !== 'custom' ? `<p class="note">当前号型 <b>${esc(state.sizeId)}</b> 来自「${esc(chartOf(systemOfSize(state.gender, state.sizeId) || 'gb').zh)}」（例如订单指定的号型），照样可以用这套方法制版。</p>` : ''}
+    <h3>尺码</h3><p class="note">${esc(CHART_ZH[state.gender] || CHART_ZH.female)}。换尺码或直接改下面的数字，纸样都会按 Armstrong 重新制版。</p>
+    <div class="chips">${sizesFor(state.gender).map(s => `<button data-sz="${s.id}" class="${s.id === state.sizeId ? 'on' : ''}">${esc(s.label || s.id)}</button>`).join('')}<button data-sz="custom" class="${state.sizeId === 'custom' ? 'on' : ''}">自定义</button></div>
     ${fields}
     <div class="row2"><button id="bdApply" class="pri">应用尺寸</button></div>
     <h3>显示</h3><label class="chk"><input type="checkbox" id="bdHead" ${state.showHead ? 'checked' : ''}> 显示雕塑头部（连帽款会自动显示）</label>
-    <p class="note">人台是美式 Wolf 立裁人台：米白亚麻包布、黑色斜纹标记带（前中 / 后中、侧缝、前后公主线、肩线、领根线、胸 / 腰 / 臀围线），金属颈盖和臂板、铸铁底座。做裤子时自动换成带腿的裤装人台，做袖子时自动装上布手臂。拖动 3D 窗口旋转，滚轮缩放，右键平移。</p>`;
+    <p class="note">人台是美式 Wolf 立裁人台：奶白带浅粉的亚麻包布、浅玫瑰色标记带（前中 / 后中、侧缝、前后公主线、肩线、领根线、胸 / 腰 / 臀围线），圆润肩头、金属颈盖、铸铁底座。做裤子时自动换成带腿的裤装人台，做袖子时自动装上布手臂。拖动 3D 窗口旋转，滚轮缩放，右键平移。</p>`;
 }
 bind.body = () => {
   el.querySelectorAll('[data-gd]').forEach(b => b.onclick = () => api.setGender(b.dataset.gd));

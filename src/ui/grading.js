@@ -1,31 +1,29 @@
 // 放码：把当前纸样推成一整套尺码。原来那个码的纸样完全不动，新尺码另存进纸样仓库。
-// 推档量 = 同一制版体系、同一组部位参数，在“目标号型”和“当前号型”各自自动制版的点位差。
+// 推档量 = 同一组部位参数，在“目标号型”和“当前号型”各自自动制版的点位差。
 // 每个点按它在自动制版纸样上对应的位置取推档量，所以你手改过的线条形状会保留下来。
 import { state, projectJSON } from '../core/store.js';
 import { createBody } from '../body/bodyModel.js';
-import { getSize, sizesFor, systemOfSize, completeM } from '../body/sizes.js';
+import { getSize, sizesFor, completeM } from '../body/sizes.js';
 import { draftGarment } from '../patterns/blocks.js';
 import { clonePieces, expandSeams, edgeLength } from '../patterns/piece.js';
 import { getFabric } from '../render/fabrics.js';
 import { getGarment } from '../patterns/blocks.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const KEYS = ['H', 'B', 'W', 'Hp', 'S', 'N', 'A', 'BL', 'WL', 'CR', 'SL', 'BD', 'BS', 'WH', 'bw', 'ch', 'sh', 'ns', 'dart', 'ad', 'vs'];
+const KEYS = ['H', 'B', 'W', 'Hp', 'S', 'N', 'A', 'BL', 'WL', 'CR', 'SL', 'BD', 'BS', 'WH', 'vs'];
 
-/** 号型列表：当前号型所在的那张尺码表（国标 / 文化式 JIS / 美国 / 英国），两头各再推一档 */
+/** 尺码列表：Armstrong 用的美国尺码表，两头各再推一档 */
 export function sizeRange(gender) {
-  const sys = systemOfSize(gender, state.sizeId) || state.system;
-  const t = sizesFor(gender, sys).map(s => completeM(s, gender));
+  const t = sizesFor(gender).map(s => completeM(s, gender));
   const step = Object.fromEntries(KEYS.filter(k => t[0][k] != null && t[1][k] != null).map(k => [k, +(t[1][k] - t[0][k]).toFixed(2)]));
   const nextId = (s, k) => {
-    if (/^\d+\/\d+A$/.test(s.id)) return null;               // 国标：按身高/胸围重新命名
     const m = s.id.match(/^(\D*)(\d+)(\D*)$/); if (!m) return s.id + (k > 0 ? '+' : '−');
     const d = (+t[1].id.match(/\d+/)[0]) - (+t[0].id.match(/\d+/)[0]);
     return m[1] + (+m[2] + d * k) + m[3];
   };
   const mk = (base, k) => {
     const o = { ...base }; for (const key of Object.keys(step)) o[key] = +(base[key] + step[key] * k).toFixed(2);
-    o.id = nextId(base, k) || `${Math.round(o.H)}/${Math.round(o.B)}A`; o.label = o.id; o.ext = true; return o;
+    o.id = nextId(base, k); o.label = o.id.replace(/^(?:US)?/, 'US '); o.ext = true; return o;
   };
   return [mk(t[0], -1), ...t.map(s => ({ ...s })), mk(t[t.length - 1], 1)];
 }
@@ -48,24 +46,52 @@ function nearestOnPoly(P, x, y) {
 }
 
 /**
+ * 两个码自动制版的轮廓 A、B 逐点对应：有名字的点（颈侧点、肩点、腋下点、省道点……）和尖角一一对应，
+ * 中间的弧线按长度比例对应（两个码的弧线取点数不一样也能对上）。返回 A 每个点的推档量；对不上返回 null。
+ */
+function deltas(A, B) {
+  const sharp = P => P.map((p, i) => { const n = P.length, a = P[(i - 1 + n) % n], c = P[(i + 1) % n]; let t = Math.abs(Math.atan2(c.y - p.y, c.x - p.x) - Math.atan2(p.y - a.y, p.x - a.x)); if (t > Math.PI) t = 2 * Math.PI - t; return t > 0.45; });
+  const names = P => P.map((p, i) => p.name ? i : -1).filter(i => i >= 0);
+  const nB = new Set(B.map(p => p.name).filter(Boolean)), kA = names(A).filter(i => nB.has(A[i].name)), kB = kA.map(i => B.findIndex(q => q.name === A[i].name));
+  if (kA.length < 2) return null;
+  // B 的对应点必须按同样的顺序绕一圈
+  let wraps = 0; for (let k = 0; k < kB.length; k++) if (kB[(k + 1) % kB.length] <= kB[k]) wraps++;
+  if (wraps !== 1) return null;
+  const run = (P, i, j) => { const r = [i]; let q = i; do { q = (q + 1) % P.length; r.push(q); } while (q !== j); return r; };
+  const sA = sharp(A), sB = sharp(B), D = new Array(A.length);
+  const seg = (ra, rb) => {
+    const acc = (P, r) => { const o = [0]; for (let k = 1; k < r.length; k++) o.push(o[k - 1] + Math.hypot(P[r[k]].x - P[r[k - 1]].x, P[r[k]].y - P[r[k - 1]].y)); return o; };
+    const la = acc(A, ra), lb = acc(B, rb), LA = la[la.length - 1] || 1, LB = lb[lb.length - 1]; let j = 0;
+    ra.forEach((ia, k) => { const t = la[k] / LA * LB; while (j < rb.length - 2 && lb[j + 1] < t) j++; const f = Math.max(0, Math.min(1, (t - lb[j]) / ((lb[j + 1] - lb[j]) || 1))), p = B[rb[j]], q = B[rb[j + 1]]; D[ia] = { x: p.x + (q.x - p.x) * f - A[ia].x, y: p.y + (q.y - p.y) * f - A[ia].y }; });
+  };
+  for (let k = 0; k < kA.length; k++) {
+    const ra = run(A, kA[k], kA[(k + 1) % kA.length]), rb = run(B, kB[k], kB[(k + 1) % kB.length]);
+    const ca = ra.map((i, n) => n && n < ra.length - 1 && sA[i] ? n : -1).filter(n => n > 0), cb = rb.map((i, n) => n && n < rb.length - 1 && sB[i] ? n : -1).filter(n => n > 0);
+    if (ca.length && ca.length === cb.length) { const x = [0, ...ca, ra.length - 1], y = [0, ...cb, rb.length - 1]; for (let m = 0; m < x.length - 1; m++) seg(ra.slice(x[m], x[m + 1] + 1), rb.slice(y[m], y[m + 1] + 1)); }
+    else seg(ra, rb);
+  }
+  return D;
+}
+
+/**
  * 推一个码：返回新的 { pieces, trims, M, sizeId, mode }
  * mode：'grade'（按自动制版的推档量）或 'scale'（自定义/导入衣片，按围度与身高比例缩放）
  */
 export function gradeTo(targetId) {
   const gender = state.gender, M0 = state.M, MT = sizeM(gender, targetId);
   const pieces = clonePieces(state.pieces), trims = JSON.parse(JSON.stringify(state.trims || []));
-  let f0 = null, fT = null;
+  let f0 = null, fT = null, scaled = 0;
   try {
-    f0 = draftGarment(state.garmentId, M0, lmFor(gender, M0), state.params, state.system);
-    fT = draftGarment(state.garmentId, MT, lmFor(gender, MT), state.params, state.system);
+    f0 = draftGarment(state.garmentId, M0, lmFor(gender, M0), state.params);
+    fT = draftGarment(state.garmentId, MT, lmFor(gender, MT), state.params);
   } catch (e) { f0 = fT = null; }
   const sx = MT.B / M0.B, sy = MT.H / M0.H;
   const deltaFor = new Map();     // pieceId -> (x,y) => [dx,dy]
   let graded = 0;
   for (const pc of pieces) {
     const a = f0 && f0.pieces.find(p => p.id === pc.id), b = fT && fT.pieces.find(p => p.id === pc.id);
-    if (a && b && a.pts.length === b.pts.length) {
-      const D = a.pts.map((p, i) => ({ x: b.pts[i].x - p.x, y: b.pts[i].y - p.y }));
+    const D = a && b && deltas(a.pts, b.pts);
+    if (D) {
       const same = pc.pts.length === a.pts.length && pc.pts.every((p, i) => (p.name || '') === (a.pts[i].name || ''));
       const f = (x, y, idx) => {
         if (same && idx !== undefined) return [D[idx].x, D[idx].y];
@@ -76,6 +102,7 @@ export function gradeTo(targetId) {
       pc.pts.forEach((p, i) => { const [dx, dy] = f(p.x, p.y, i); p.x = +(p.x + dx).toFixed(3); p.y = +(p.y + dy).toFixed(3); });
       graded++;
     } else {
+      scaled++;
       const fx = pc.zone?.type === 'arm' ? (MT.A || MT.B) / (M0.A || M0.B) : pc.zone?.type === 'leg' ? (MT.Hp || MT.B) / (M0.Hp || M0.B) : sx;
       const f = (x, y) => [x * fx - x, y * sy - y];
       deltaFor.set(pc.id, f);
@@ -84,7 +111,7 @@ export function gradeTo(targetId) {
     if (pc.closure) pc.closure = pc.closure.map(y => y * sy);
   }
   for (const t of trims) { const f = deltaFor.get(t.piece); if (f) { const [dx, dy] = f(t.inst === 'mirror' ? -t.x : t.x, t.y); t.x += t.inst === 'mirror' ? -dx : dx; t.y += dy; } }
-  return { pieces, trims, M: MT, sizeId: targetId, mode: graded ? 'grade' : 'scale' };
+  return { pieces, trims, M: MT, sizeId: targetId, mode: graded ? 'grade' : 'scale', scaled };
 }
 
 /** 生成一个尺码的仓库记录（不改当前工程） */
@@ -162,7 +189,7 @@ export function openGrading(X) {
     const ids = range.map(s => s.id).filter(id => pick.has(id) || id === state.sizeId);
     const rows = range.map((s, i) => `<label class="gsz ${s.id === state.sizeId ? 'cur' : ''}"><input type="checkbox" data-sz="${s.id}" ${s.id === state.sizeId ? 'checked disabled' : pick.has(s.id) ? 'checked' : ''}><b>${['XS', 'S', 'M', 'L', 'XL', 'XXL'][i]}</b><span>${s.id}</span><small>胸 ${s.B} · 腰 ${s.W} · 臀 ${s.Hp}${s.ext ? ' · 推一档' : ''}</small>${s.id === state.sizeId ? '<em>当前码（不动）</em>' : ''}</label>`).join('');
     const b = X.dlg(`<h2>放码 <small class="en">Grading</small></h2>
-      <p class="note">把当前纸样推成一整套尺码。<b>当前码的纸样一个点都不动</b>，勾选的尺码会另存进纸样仓库，之后可以打开、缝合、导出打版图。${custom ? '<br>当前是自定义尺寸：会按国标档位的推档量推码。' : ''}</p>
+      <p class="note">把当前纸样推成一整套尺码。<b>当前码的纸样一个点都不动</b>，勾选的尺码会另存进纸样仓库，之后可以打开、缝合、导出打版图。${custom ? '<br>当前是自定义尺寸：会按美国尺码的档差推码。' : ''}</p>
       <div class="gwrap"><div class="glist">${rows}</div>
       <div class="gnest"><div class="gnh"><b>套码图</b><select id="gPiece">${state.pieces.map(p => `<option value="${p.id}" ${p.id === pieceId ? 'selected' : ''}>${esc(p.zh)}</option>`).join('')}</select></div>${nestSVG(ids, pieceId)}<p class="note">深蓝粗线是当前码，彩色细线是推出来的码（以下摆为基准线对齐）。</p></div></div>
       <div class="actions"><button id="gGo" class="pri" ${pick.size ? '' : 'disabled'}>生成 ${pick.size} 个尺码，存进纸样仓库</button></div>`, true);

@@ -1,13 +1,14 @@
 // 全局状态、事件总线、撤销/重做、本地自动保存
 import { bumpUid } from './geom.js';
+import { isSize, isOldSize } from '../body/sizes.js';
 
 export const state = {
   unit: 'cm',
   gender: 'female',
-  sizeId: '9AR',         // 默认体系是文化式，用它的尺码表（JIS 9AR）
+  sizeId: 'US8',         // Armstrong 女装基准码
   M: null,               // 当前人台尺寸
   garmentId: 'dress',
-  system: 'bunka', formulas: [],
+  system: 'armstrong', formulas: [],
   params: {},
   pieces: [],
   seams: [],
@@ -72,6 +73,10 @@ export function loadProject(text) {
   const o = JSON.parse(text);
   if (o.app !== 'couture-atelier') throw new Error('不是裁梦工坊的工程文件');
   for (const k of ['gender', 'sizeId', 'M', 'unit', 'physics', 'exp', ...DOC_KEYS]) if (o[k] !== undefined) state[k] = o[k];
+  // 旧工程（其他体系 / 其他尺码表做的）：纸样和人台尺寸原样保留，尺码记成「自定义」
+  state.legacy = (o.system && o.system !== 'armstrong') || isOldSize(state.sizeId) ? { sizeId: state.sizeId } : null;
+  state.system = 'armstrong';
+  if (state.M && !isSize(state.gender, state.sizeId)) state.sizeId = 'custom';   // 放码推出来的 US 4 / US 14 也按自定义尺寸保留
   state.fabric.image = null;
   bumpUid(state.pieces.flatMap(p => p.pts.map(q => q.id)));
 }

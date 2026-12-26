@@ -4,7 +4,7 @@ import { state } from '../core/store.js';
 import { getFabric, PRINTS } from '../render/fabrics.js';
 import { getTrim } from '../render/trims.js';
 import { getGarment } from '../patterns/blocks.js';
-import { SYSTEMS } from '../patterns/systems.js';
+import { SYSTEM } from '../patterns/systems.js';
 import { SEAM_NAMES } from '../export/layout.js';
 import { profile } from '../game/progress.js';
 import { sizeRange, gradeTo, garmentMeasures, lmOf, sizeLetter } from './grading.js';
@@ -132,7 +132,6 @@ let X = null;
 export async function buildPages(api, sizeIds) {
   X = api;
   const garment = getGarment(state.garmentId), fab = getFabric(state.fabric.id);
-  const sys = SYSTEMS.find(s => s.id === state.system);
   const shots = api.shots ? await api.shots() : [];
   const pages = [];
   // ---- 第 1 页：款式图 + 基本信息 + 面辅料 ----
@@ -140,7 +139,7 @@ export async function buildPages(api, sizeIds) {
     const { c, g } = page(); header(g, 1, 2, '款式与面辅料');
     let y = infoGrid(g, M + 72, [
       ['款号', styleNo()], ['款式', garment ? garment.zh : '自定义'], ['号型', `${state.gender === 'male' ? '男' : '女'} ${state.sizeId}${sizeLetter(state.gender, state.sizeId) ? ' · ' + sizeLetter(state.gender, state.sizeId) : ''}`], ['日期', new Date().toLocaleDateString('zh-CN')],
-      ['制版体系', sys ? sys.zh || sys.short : '—'], ['面料', fab.zh], ['缝份 / 折边', `${r1(state.exp?.sa ?? 1)} / ${r1(state.exp?.hem ?? 3)} cm`], ['裁片数', String((state.pieces || []).reduce((a, p) => a + (p.pair ? 2 : 1), 0))],
+      ['制版体系', SYSTEM.zh], ['面料', fab.zh], ['缝份 / 折边', `${r1(state.exp?.sa ?? 1)} / ${r1(state.exp?.hem ?? 3)} cm`], ['裁片数', String((state.pieces || []).reduce((a, p) => a + (p.pair ? 2 : 1), 0))],
     ]);
     y = sectionTitle(g, y + 48, '款式图', 'Front & Back');
     const bw = (PW - 2 * M - 30) / 2, bh = 640;

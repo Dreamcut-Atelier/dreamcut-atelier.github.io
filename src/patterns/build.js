@@ -1,4 +1,4 @@
-// 统一的纸样几何构造：体系只提供数值，这里负责画线
+// 纸样几何构造：systems.js 提供 Armstrong 的数值，这里负责画线
 // 坐标约定：cm，x 从前/后中线向侧缝量（右半边 x ≥ 0），y 为穿着高度（与人台地标一致）
 import { P, C } from './piece.js';
 import { torsoFrame, sleeveCap, skirtFrame, pantsFrame, measures } from './systems.js';
@@ -195,7 +195,7 @@ function along(pts, i0, i1, dist) {
 // ======================================================================
 // 胸省转移（旋转法：以 BP 为圆心，把旧省与新位置之间那一段轮廓转过去）
 // ======================================================================
-export const DART_LOCS = [['natural', '体系默认'], ['shoulder', '肩省'], ['armhole', '袖窿省'], ['side', '腋下省'], ['neck', '领口省'], ['waist', '并入腰省']];
+export const DART_LOCS = [['natural', 'Armstrong 默认'], ['shoulder', '肩省'], ['armhole', '袖窿省'], ['side', '腋下省'], ['neck', '领口省'], ['waist', '并入腰省']];
 
 function targetPoint(pts, loc, BP, yBL) {
   const iSNP = idx(pts, 'SNP'), iSP = idx(pts, 'SP'), iUA = idx(pts, 'UA'), iCFN = 0;
@@ -265,35 +265,33 @@ export function transferDart(ptsIn, BP, loc, toBP = 2.5) {
  *  armholeDrop bkwAdj chwAdj · bustDart dartLoc dartK dartToBP waistDart waistDartK backShoulderDart
  *  hemY flare curvedHem ext vneckY sideShape backCB slit dropShoulder
  */
-export function buildTorso(sys, M0, lm, o, gender = 'female') {
+export function buildTorso(M0, lm, o, gender = 'female') {
   const fem = gender !== 'male';
-  const F = torsoFrame(sys, M0, lm, gender), M = F.M;
+  const F = torsoFrame(M0, lm, gender), M = F.M;
   const yW = lm.yWaist, hemY = o.hemY ?? yW, toWaist = hemY >= yW - 0.5;
   const halfB = (M.B + (o.bustEase ?? 10)) / 2;
   const { bW, fW } = F.split(halfB);
   const yCBN = F.yCBN;
   const yBL = yCBN - F.armD - (o.armholeDrop || 0);
   const pad = o.shoulderPad || 0, sAdd = (o.shoulderAdd || 0) + (o.dropShoulder ? 4 : 0);
-  const useBustDart = fem && o.bustDart !== false && (F.theta || F.dartW || F.sideDartW);
+  const useBustDart = fem && o.bustDart !== false && F.theta;
   const dartK = useBustDart ? (o.dartK ?? 1) : 0;
 
   // ---- 前片：领口、肩线 ----
   const fA = (F.fSlope + (o.fSlopeAdj || 0)) * deg, fu = { x: Math.cos(fA), y: -Math.sin(fA) };
   const fTop = yCBN + F.bnr + (F.fTopAbove - F.bnr) * (fem ? dartK : 0);
   const fnw = F.fnw + (o.neckWidth || 0);
-  const fSPx = F.fSPx ?? (F.fnw + F.fShoulder * Math.cos(fA));
+  const fSPx = F.fSPx;
   const fNetLen = (fSPx - F.fnw) / Math.cos(fA);
   const fSNP = { x: fnw, y: fTop };
   const fLen = (fSPx + sAdd - fnw) / Math.cos(fA);
   const fSP = { x: fSNP.x + fu.x * fLen, y: fSNP.y + fu.y * fLen + pad }; // 肩省类在下面按目标肩点重算
   let cfnY = fTop - (F.fnd + (o.neckDepth || 0));
   // ---- BP ----
-  let bpy = F.bp.fromSNP ? fSNP.y - F.bp.fromSNP : F.bp.fromY ?? (yBL + (F.bp.dy || 0));
+  let bpy = F.bp.fromSNP ? fSNP.y - F.bp.fromSNP : yBL + (F.bp.dy || 0);
   bpy = Math.min(yBL + 2, Math.max(yBL - 5, bpy));
   const BP = { x: F.bp.x, y: bpy };
-  let theta = F.theta;
-  if (!theta && F.dartW) { const m = lerpP(fSNP, fSP, 0.5); theta = 2 * Math.asin(Math.min(0.9, F.dartW / 2 / d2(m, BP))) / deg; }
-  theta = (theta || 0) * dartK;
+  const theta = (F.theta || 0) * dartK;
   const fNetLen2 = fNetLen;
   // ---- 后片：领口、肩线 ----
   const bA = (F.bSlope + (o.bSlopeAdj || 0)) * deg, bu = { x: Math.cos(bA), y: -Math.sin(bA) };
@@ -303,8 +301,7 @@ export function buildTorso(sys, M0, lm, o, gender = 'female') {
   const sdW = withSD ? F.bsDart.w : 0;
   let bSPx;
   if (F.bSPx) bSPx = F.bSPx + sAdd;
-  else if (F.bShoulder) bSPx = F.bnw + F.bShoulder * Math.cos(bA) + sAdd;
-  else bSPx = F.bnw + (fNetLen2 + (F.bsDart ? F.bsDart.w : F.backEase ?? 0.6)) * Math.cos(bA) + sAdd;
+  else bSPx = F.bnw + (fNetLen2 + (F.bsDart ? F.bsDart.w : 0.6)) * Math.cos(bA) + sAdd;
   if (F.bsDart && !withSD) bSPx -= (F.bsDart.w - 0.6) * Math.cos(bA); // 肩省转为吃势
   const bLen = (bSPx - bnw) / Math.cos(bA);
   const bSP = { x: bSNP.x + bu.x * bLen, y: bSNP.y + bu.y * bLen + pad };
@@ -485,9 +482,9 @@ const dedupe = a => { const out = []; for (const p of a) { const q = out[out.len
 // 袖子
 // ======================================================================
 /** o: sleeveType ('long'|'short'|'puff'|'elbow'|'cap'), length, cuff, capAdj, capEase, bicepAdj, puff */
-export function buildSleeve(sys, t, M, o) {
+export function buildSleeve(t, M, o) {
   const AH = t.frontArm + t.backArm;
-  const sc = sleeveCap(sys, { AH, fShoulderH: t.fShoulderH, bShoulderH: t.bShoulderH, A: M.A });
+  const sc = sleeveCap({ fShoulderH: t.fShoulderH, bShoulderH: t.bShoulderH, A: M.A });
   const type = o.sleeveType || 'long';
   let capH = Math.max(5, sc.capH + (o.capAdj || 0) + (type === 'puff' ? (o.puff ?? 6) * 0.45 : 0) - (type === 'cap' ? 2 : 0));
   const ease = o.capEase ?? 1.5;
@@ -567,8 +564,8 @@ export function notchCollar(bn, gorge, stand = 3, fall = 4.5) {
 // 半身裙
 // ======================================================================
 /** 基础前/后裙片右半边；o: length waistEase hipEase dartK flare skirtType('a'|'pencil') pleats pleatDepth pleatLen */
-export function buildSkirt(sys, M0, lm, o, back = false) {
-  const S = skirtFrame(sys, M0, lm), M = S.M;
+export function buildSkirt(M0, lm, o, back = false) {
+  const S = skirtFrame(M0, lm), M = S.M;
   const yW = lm.yWaist, yH = yW - M.WL;
   const yTop = back ? yW - S.cbDrop * (o.lowRise ? 0 : 1) : yW;
   const wq = (M.W + (o.waistEase ?? 2)) / 4, hq = (M.Hp + (o.hipEase ?? 4)) / 4 + (back ? S.bShift : S.fShift) * 0.5;
@@ -645,8 +642,8 @@ export function buildGores(M0, lm, o) {
 // 裤子（左腿；挺缝线 x=0，侧缝在 +x）
 // ======================================================================
 /** o: length rise hipEase waistEase knee hem fCrotchAdj bCrotchAdj backRaise lowRise */
-export function buildPants(sys, M0, lm, o, back = false) {
-  const PF = pantsFrame(sys, M0, lm), M = PF.M;
+export function buildPants(M0, lm, o, back = false) {
+  const PF = pantsFrame(M0, lm), M = PF.M;
   const drop = o.lowRise || 0;
   const yW = lm.yWaist, yWt = yW - drop, yH = lm.yHip, yC = yW - M.CR - (o.rise || 0), yK = lm.yKnee, yHem = yW - (o.length ?? 95);
   const hip = (M.Hp + (o.hipEase ?? 6)) / 4 + (back ? 1 : -1);

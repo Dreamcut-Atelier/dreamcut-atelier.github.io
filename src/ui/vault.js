@@ -1,9 +1,8 @@
-// 纸样仓库：保存完整纸样（衣片、缝线、配件、参数、制版体系、号型、面料），
+// 纸样仓库：保存完整纸样（衣片、缝线、配件、参数、号型、面料），
 // 下次有同类订单可直接选用提交；号型不同时弹窗选择「放码到顾客号型」或「按原样提交」。
 import { dlg, closeDlg, session, renderQuest, deliver, COIN } from './hud.js';
 import { GARMENTS } from '../patterns/blocks.js';
 import { getFabric } from '../render/fabrics.js';
-import { SYSTEMS } from '../patterns/systems.js';
 import { orderType } from '../game/customers.js';
 import { kindOf, KINDS } from '../game/kinds.js';
 
@@ -57,12 +56,12 @@ export async function openVault() {
     return `<div class="vc" data-v="${v.id}">
       <div class="vimg">${v.img ? `<img src="${v.img}" alt="">` : ''}${v.svg ? `<span class="vsvg">${v.svg}</span>` : ''}</div>
       <div class="vt"><b class="vn">${esc(v.name)}</b>
-        <small>${esc(g ? g.zh : v.garmentId)} · ${esc(f.zh)} · ${v.gender === 'male' ? '男' : '女'} ${esc(v.sizeId)} · ${esc(SYSTEMS.find(s => s.id === v.system)?.short || '')}${v.graded ? ' · 放码' : v.draped ? ' · 立裁' : v.edited ? ' · 手改过' : ''}</small>
+        <small>${esc(g ? g.zh : v.garmentId)} · ${esc(f.zh)} · ${v.gender === 'male' ? '男' : '女'} ${esc(v.sizeId)}${v.graded ? ' · 放码' : v.draped ? ' · 立裁' : v.edited ? ' · 手改过' : ''}</small>
         <small>${new Date(v.date).toLocaleDateString('zh-CN')}${o ? (sizeOk ? ' · <span class="ok">号型一致</span>' : ' · <span class="bad">号型不同</span>') : ''}</small></div>
       <div class="va">${o ? `<button class="pri" data-vs="${v.id}">提交给 ${esc(o.name)}</button>` : ''}<button data-vo="${v.id}">打开编辑</button>${v.drapeId && drapeOpener ? `<button data-vdr="${v.drapeId}">回到立裁继续改</button>` : ''}<button data-vr="${v.id}">改名</button><button data-vd="${v.id}" class="del">删除</button></div></div>`;
   };
   const b = dlg(`<h2>纸样仓库</h2>
-    <p class="note">保存的是完整纸样（衣片、缝线、配件、参数、制版体系、号型、面料）。${o ? `当前订单：<b>${esc(o.name)}</b> 要 ${esc(orderType(o).checks[0]?.zh || '')}，号型 ${esc(o.sizeId)}。` : ''}</p>
+    <p class="note">保存的是完整纸样（衣片、缝线、配件、参数、号型、面料）。${o ? `当前订单：<b>${esc(o.name)}</b> 要 ${esc(orderType(o).checks[0]?.zh || '')}，号型 ${esc(o.sizeId)}。` : ''}</p>
     <div class="vbar"><button class="pri" id="vSave">把当前作品存进仓库</button>${o ? `<span class="seg"><button data-vf="match" class="${filter === 'match' ? 'on' : ''}">只看同类（${esc(catZh(ocat))}）</button><button data-vf="all" class="${filter === 'all' ? 'on' : ''}">全部</button></span>` : ''}<small>${vault.length} 件</small></div>
     <div class="vlist">${list.map(card).join('') || `<p class="note">${vault.length ? '仓库里没有同类款式，切到「全部」看看。' : '仓库还是空的。做好一件之后点上面的按钮存进来，下次同类订单就能直接用。'}</p>`}</div>`, true);
   b.querySelector('#vSave').onclick = async () => { const n = prompt('给这份纸样起个名字', X.vaultCapture().name); if (n === null) return; await storeDesign(n.trim() || undefined); openVault(); };

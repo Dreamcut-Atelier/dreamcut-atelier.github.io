@@ -7,6 +7,7 @@ import { FABRIC_GROUPS } from '../render/fabrics.js';
 import { linkify } from './glossary.js';
 // 游戏层界面：顶栏纽扣/等级、任务卡、玩法大厅、订单看板、商店、结算、时装周走秀
 import { state } from '../core/store.js';
+import { toSize } from '../body/sizes.js';
 import { bindWardrobeDelete } from './panels.js';
 import { profile, saveProfile, level, earn, buy, canUseFabric, canUseTrim, canUseGarment, GARMENT_LEVEL, GARMENT_PRICE, shopFabrics, DYES, PALETTE_PRICE, MIX_PRICE, ownedDyes, canFreeColor, ACHIEVEMENTS, canClaimDaily, claimDaily } from '../game/progress.js';
 import { Town3D, LOCATIONS } from '../town/town3d.js';
@@ -32,6 +33,7 @@ export const refreshX = () => X && X.refresh();
 export function initHUD(ctx) {
   X = ctx;
   try { Object.assign(session, JSON.parse(localStorage.getItem('atelier.session') || '{}')); } catch (e) { /* 忽略 */ }
+  if (session.order) session.order.sizeId = toSize(session.order.gender, session.order.sizeId);   // 以前接的订单：尺码换成现在的美国尺码
   if (session.week && session.week.endAt < Date.now()) session.week = null, session.mode = session.mode === 'week' ? 'free' : session.mode;
   document.getElementById('bPlay').onclick = openMap;
   document.getElementById('bShop').onclick = () => openShop();
@@ -169,6 +171,7 @@ function boardOrders() {
     if (fineUnlocked() && profile.board.length) { const top = profile.board.reduce((a, b) => b.pay > a.pay ? b : a); top.fine = true; }
     saveProfile();
   }
+  profile.board.forEach(o => { o.sizeId = toSize(o.gender, o.sizeId); });
   return profile.board;
 }
 /** 急单：大约四张里有一张，交付时报酬 +20% */

@@ -3,7 +3,7 @@ import { state, on, commit, undo, redo, resetHistory, projectJSON, loadProject, 
 import { setUnit } from './core/units.js';
 import { uid, bbox } from './core/geom.js';
 import { createBody } from './body/bodyModel.js';
-import { getSize, DEFAULT_SIZE, systemOfSize, equivalentSize, defaultSizeFor, completeM } from './body/sizes.js';
+import { getSize, DEFAULT_SIZE, defaultSizeFor, toSize, completeM } from './body/sizes.js';
 import { GARMENTS, getGarment, draftGarment, defaultParams } from './patterns/blocks.js';
 import { makePiece, clonePieces, edgeLength } from './patterns/piece.js';
 import { buildGarment , applyFabricBody } from './sim/garment3d.js';
@@ -21,8 +21,6 @@ import { leavePhoto, photoOpen } from './ui/photo.js';
 import { isPhone, isTouch, sideIsDrawer } from './ui/device.js';
 import * as sfx from './ui/sfx.js';
 import { designSummary, designCtx } from './game/context.js';
-import { SYSTEMS } from './patterns/systems.js';
-const SYSTEM_NAMES = Object.fromEntries(SYSTEMS.map(s => [s.id, s.zh]));
 import { visited } from './game/travel.js';
 import { fitCheck, fixEdge, fixCap } from './sim/fitcheck.js';
 import { initGlossary } from './ui/glossary.js';
@@ -72,8 +70,8 @@ function applyFabricPhysics(id) {
 }
 function newGarment(id, keepParams = false) {
   const g = getGarment(id);
-  if (!keepParams || state.garmentId !== id) state.params = defaultParams(g, body.lm, state.system);
-  const out = draftGarment(id, state.M, body.lm, state.params, state.system);
+  if (!keepParams || state.garmentId !== id) state.params = defaultParams(g, body.lm);
+  const out = draftGarment(id, state.M, body.lm, state.params);
   state.formulas = out.formulas;
   state.garmentId = id;
   state.pieces = out.pieces; state.seams = out.seams; state.trims = out.trims;
@@ -159,7 +157,7 @@ const api = {
     if (!canUseGarment(id)) { toast('这个服型还没解锁：升级后可用'); openShop('garment'); return; }
     const g = getGarment(id);
     if (g.gender !== state.gender) {
-      state.gender = g.gender; state.sizeId = defaultSizeFor(g.gender, state.system); state.M = getSize(g.gender, state.sizeId);
+      state.gender = g.gender; state.sizeId = defaultSizeFor(g.gender); state.M = getSize(g.gender, state.sizeId);
       rebuildBody();
     }
     newGarment(id); setGarmentFabricDefault(id);
@@ -168,7 +166,7 @@ const api = {
   setParam(key, v, done) {
     state.params[key] = typeof v === 'number' ? +v.toFixed(2) : v;
     const keepFabric = state.pieces.map(p => [p.id, p.fabric]);
-    const out = draftGarment(state.garmentId, state.M, body.lm, state.params, state.system);
+    const out = draftGarment(state.garmentId, state.M, body.lm, state.params);
     state.formulas = out.formulas;
     // 保留排版位置与单片面料
     const lay = Object.fromEntries(state.pieces.map(p => [p.id, p.layout]));
@@ -177,40 +175,6 @@ const api = {
     state.trims = state.trims.length ? state.trims : out.trims;
     scheduleRebuild(); editor.render();
     if (done) { commit('部位修改'); updateUndo(); }
-  },
-  setSystem(id, mode = null) {
-    if (id === state.system) return;
-    const name = SYSTEM_NAMES[id] || id, from = SYSTEM_NAMES[state.system] || state.system;
-    if (!mode) {
-      const b = dlg(`<h2>切换到「${name}」</h2>
-        <p>当前纸样是按「${from}」做的${api.vaultCapture().edited ? '，而且<b>手动改过</b>' : ''}。要保留它吗？</p>
-        <div class="vchoice">
-          <button class="pri" id="sysKeep"><b>保留现有纸样</b><small>纸样不动，只把体系切换到「${name}」；公式表换成新体系的。之后再改部位参数时才会按新体系重新制版。</small></button>
-          <button id="sysRedraft"><b>按「${name}」重新制版</b><small>用新体系的公式重画全部衣片（手动改动会被覆盖，可以撤销）。</small></button>
-          <button id="sysVault"><b>先存进纸样仓库，再重新制版</b><small>当前纸样留一份在仓库里，随时能找回。</small></button>
-        </div><div class="actions"><button id="sysCancel">取消</button></div>`, false);
-      b.querySelector('#sysKeep').onclick = () => { closeDlg(); api.setSystem(id, 'keep'); };
-      b.querySelector('#sysRedraft').onclick = () => { closeDlg(); api.setSystem(id, 'redraft'); };
-      b.querySelector('#sysVault').onclick = async () => { closeDlg(); await storeDesign(); api.setSystem(id, 'redraft'); };
-      b.querySelector('#sysCancel').onclick = () => { closeDlg(); renderPanel(); };
-      return;
-    }
-    // 号型跟着换成新体系尺码表里最接近的码（当前号型属于旧体系的表、而且没有订单指定号型时）
-    const oldSys = state.system;
-    state.system = id;
-    let sizeMoved = '';
-    if (mode !== 'keep' && state.sizeId !== 'custom' && !session.order && systemOfSize(state.gender, state.sizeId) === oldSys && state.gender === 'female') {
-      const nid = equivalentSize(state.gender, state.sizeId, id);
-      if (nid && nid !== state.sizeId) { sizeMoved = `，号型换成 ${nid}`; state.sizeId = nid; state.M = getSize(state.gender, nid); rebuildBody(); }
-    }
-    if (mode === 'keep') {
-      try { state.formulas = draftGarment(state.garmentId, state.M, body.lm, state.params, id).formulas; } catch (_) {}
-      commit('制版体系'); refreshAll();
-      toast('已切换到「' + name + '」，现有纸样保留不变');
-      return;
-    }
-    newGarment(state.garmentId); rebuild(false); editor.fit(); commit('制版体系'); refreshAll(); viewer.frame();
-    toast('已按「' + name + '」重新制版' + sizeMoved + '（可撤销）');
   },
   resetParams() { newGarment(state.garmentId); rebuild(true); editor.fit(); commit('恢复默认'); refreshAll(); },
   setFabric(patch, preview = false) {
@@ -259,7 +223,7 @@ const api = {
   simStats: () => ({ n: G ? G.sim.n : 0, sew: G ? G.sim.sew.i.length / 2 : 0, status: statusText(), ms: stepMs.toFixed(1), paused }),
   setGender(g) {
     if (g === state.gender) return;
-    state.gender = g; state.sizeId = defaultSizeFor(g, state.system); state.M = getSize(g, state.sizeId);
+    state.gender = g; state.sizeId = defaultSizeFor(g); state.M = getSize(g, state.sizeId);
     rebuildBody();
     const id = getGarment(state.garmentId).gender === g ? state.garmentId : (g === 'female' ? 'dress' : 'shirt');
     newGarment(id, id === state.garmentId); if (id !== state.garmentId) setGarmentFabricDefault(id);
@@ -274,7 +238,7 @@ const api = {
   vaultCapture() {
     let edited = true;
     try {
-      const fresh = draftGarment(state.garmentId, state.M, body.lm, state.params, state.system);
+      const fresh = draftGarment(state.garmentId, state.M, body.lm, state.params);
       const sig = ps => ps.map(p => p.id + ':' + p.pts.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(';') + ':' + (p.darts || []).length).join('|');
       edited = sig(fresh.pieces) !== sig(state.pieces) || fresh.seams.length !== state.seams.length;
     } catch (e) { /* 自定义衣片：视为手改 */ }
@@ -293,7 +257,7 @@ const api = {
       state.gender = grade.gender; state.sizeId = grade.sizeId; state.M = getSize(grade.gender, grade.sizeId);
       rebuildBody();
       if (grade.mode === 'redraft') {
-        const out = draftGarment(state.garmentId, state.M, body.lm, state.params, state.system);
+        const out = draftGarment(state.garmentId, state.M, body.lm, state.params);
         const keep = new Set(out.pieces.map(p => p.id));
         state.trims = state.trims.filter(t => keep.has(t.piece));
         const sx0 = state.M.B / oldM.B, sy0 = state.M.H / oldM.H; state.trims.forEach(t => { t.x *= sx0; t.y *= sy0; });
@@ -320,7 +284,7 @@ const api = {
 };
 function remeasure() {
   rebuildBody();
-  const out = draftGarment(state.garmentId, state.M, body.lm, state.params, state.system);
+  const out = draftGarment(state.garmentId, state.M, body.lm, state.params);
   state.pieces = out.pieces; state.seams = out.seams; state.formulas = out.formulas;
   rebuild(false); editor.fit(); viewer.frame(); commit('号型'); refreshAll();
 }
@@ -415,7 +379,7 @@ function makeThumbs() {
   for (const g of GARMENTS) {
     try {
       const M = getSize(g.gender, DEFAULT_SIZE[g.gender]), b = createBody(M, g.gender);
-      const out = draftGarment(g.id, M, b.lm, defaultParams(g, b.lm, state.system), state.system);
+      const out = draftGarment(g.id, M, b.lm, defaultParams(g, b.lm));
       const pcs = out.pieces.filter(p => p.zone.type !== 'neck').slice(0, 3);
       let x = 0; const polys = [];
       for (const pc of pcs) { const bb = bbox(pc.pts); polys.push({ pts: pc.pts.map(p => [p.x - bb.minX + x, -p.y]), }); x += bb.w + 4; }
@@ -428,6 +392,16 @@ function makeThumbs() {
 }
 
 // ================= 启动 =================
+/** 以前用其他制版体系做的工程：原纸样先存进仓库，再按 Armstrong 重新制版（存不进去就保留原样，不丢东西） */
+async function upgradeLegacy() {
+  const old = state.legacy; state.legacy = null;
+  const cap = api.vaultCapture(), name = `${cap.name}（旧版型 ${old.sizeId || ''}）`;
+  try { await putVault({ id: 'v' + Date.now().toString(36), date: Date.now(), ...cap, name, edited: true, sizeId: old.sizeId || cap.sizeId }); }
+  catch (e) { console.warn('旧纸样存仓库失败', e); toast('现在统一用 Armstrong 制版。当前纸样保留原样；点「恢复默认参数」可按 Armstrong 重画'); return; }
+  state.sizeId = session.order ? session.order.sizeId : toSize(state.gender, old.sizeId, state.M && state.M.B); state.M = getSize(state.gender, state.sizeId);
+  rebuildBody(); newGarment(state.garmentId); rebuild(false); editor.fit(); viewer.frame(); commit('Armstrong 制版'); resetHistory(); refreshAll();   // 先 commit 才会写自动存档，否则下次打开又转一遍
+  toast(`已按 Armstrong 重新制版（${state.sizeId}）。原来的纸样存进了纸样仓库`);
+}
 function boot() {
   loadWardrobe(); loadProfile();
   state.flags = {};
@@ -469,6 +443,7 @@ function boot() {
       rebuild(false); editor.fit(); viewer.frame(); commit('接单'); refreshAll();
     },
   });
+  if (state.legacy) upgradeLegacy();
   window.__atelier = { state, get G() { return G; }, viewer, editor, api, rebuild };
 }
 
@@ -752,7 +727,7 @@ boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window && !/claude\.ai|claudeusercontent/.test(location.hostname)) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   // 网站更新后，开着的页面还是旧版：隔一会儿看一下 version.json，有新版就在左下角提示刷新
-  const BUILD = '2026-12-26a';
+  const BUILD = '2026-12-26b';
   let shown = false;
   const check = () => {
     if (shown || document.hidden) return;

@@ -63,7 +63,7 @@ export const ORDER_TYPES = [
   { id: 'workwear', g: ['pants', 'trousers'], who: 'any', pay: 200, occasion: '工作室工装', say: '平时在工作室干活穿，要耐磨的裤子。', checks: [
     T('裤子', isPants), T('牛仔/灯芯绒/亚麻', c => ['denim', 'corduroy', 'linen'].includes(c.fabric.id)), T('膝围 ≥ 42 cm（活动方便）', c => (c.params.knee || 0) >= 42), T('加分：铆钉或拉链', c => has(c, 'stud', 'zipper'), true)] },
   { id: 'toile', g: ['bodice'], who: 'f', pay: 160, occasion: '打版老师的试样', say: '帮我用坯布做一件合体原型，我要检查省道。', checks: [
-    T('女装上衣原型', c => c.garmentId === 'bodice'), T('坯布', c => c.fabric.id === 'muslin'), T('至少 4 个省', c => c.darts >= 4), T('胸围放松量 6–12 cm', c => (c.params.bustEase || 0) >= 6 && c.params.bustEase <= 12), T('加分：修过领口弧线', c => c.arcs > 0 || (c.params.neckDepth || 0) !== 0, true)] },
+    T('女装上衣原型', c => c.garmentId === 'bodice'), T('坯布', c => c.fabric.id === 'muslin'), T('至少 4 个省', c => c.darts >= 4), T('胸围放松量 4–12 cm', c => (c.params.bustEase || 0) >= 4 && c.params.bustEase <= 12), T('加分：修过领口弧线', c => c.arcs > 0 || (c.params.neckDepth || 0) !== 0, true)] },
   { id: 'stage', g: ['dress', 'skirt'], who: 'f', pay: 360, occasion: '舞台演出', say: '晚上在舞台上演出，灯一打要闪，动起来要飘。', checks: [
     T('连衣裙或半裙', isSkirtish), T('亮片/欧根纱/网纱/塔夫绸', c => ['sequin', 'organza', 'tulle', 'taffeta'].includes(c.fabric.id)), T('至少 3 个配件或沿边装饰', c => c.trimCount + c.edge.length >= 3), T('下摆展开 ≥ 15 cm', c => (c.params.flare || 0) >= 15), T('加分：流苏或水钻', c => has(c, 'tassel', 'fringe', 'crystal'), true)] },
 ];
