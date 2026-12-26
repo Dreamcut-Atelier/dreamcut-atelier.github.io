@@ -6,7 +6,23 @@
 import { uid, cubic, dist, polyLength } from '../core/geom.js';
 
 export const P = (name, x, y) => ({ name, x, y });
-export const C = (p0, p1, p2, p3, n = 6) => cubic(p0, p1, p2, p3, n);
+/** 三次曲线取点：至少 n 段，并自动加密到相邻两段的转角 ≤ 3°（弧线画出来是顺的，没有一段一段的折线感） */
+export const C = (p0, p1, p2, p3, n = 6) => {
+  let m = n;
+  for (let it = 0; it < 4; it++) {
+    const pts = cubic(p0, p1, p2, p3, m), all = [p0, ...pts, p3];
+    let mx = 0;
+    for (let i = 1; i < all.length - 1; i++) {
+      const a = all[i - 1], b = all[i], c = all[i + 1];
+      const u = Math.atan2(b.y - a.y, b.x - a.x), v = Math.atan2(c.y - b.y, c.x - b.x);
+      let d = Math.abs(v - u); if (d > Math.PI) d = 2 * Math.PI - d; mx = Math.max(mx, d);
+    }
+    const deg = mx * 180 / Math.PI;
+    if (deg <= 3 || m >= 48) return pts;
+    m = Math.min(48, Math.ceil(m * deg / 2.6));
+  }
+  return cubic(p0, p1, p2, p3, m);
+};
 
 /** 由右半边（x≥0，从中线顶部顺时针到中线底部）生成左右对称的整片 */
 export function symFull(half) {

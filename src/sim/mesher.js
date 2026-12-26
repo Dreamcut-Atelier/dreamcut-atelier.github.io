@@ -8,30 +8,37 @@ const Delaunator = () => globalThis.Delaunator;
  * @param h   粒子间距 (cm)
  * @returns { xy: Float32Array, tris: Uint32Array, nV, outlineV:[轮廓点→顶点], segV:[[...每段的顶点序列]] }
  */
-export function meshPiece(pts, h) {
-  const xy = [];
-  const n = pts.length;
+export function meshPiece(pts0, h) {
+  // 轮廓重采样：纸样上的弧线点很密（画顺后 0.3–0.5 cm 一个），布料网格不需要那么密——
+  // 有名字的点（缝合端点、省道、对位点）和折角保留原位，其余按粒子间距沿原曲线重新取点；
+  // 原轮廓每个点都映射到它所在位置最近的边界顶点（缝合时沿边取顶点序列用）
+  const n = pts0.length;
+  const ang = i => { const a = pts0[(i - 1 + n) % n], b = pts0[i], c = pts0[(i + 1) % n]; let t = Math.abs(Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x)); if (t > Math.PI) t = 2 * Math.PI - t; return t * 180 / Math.PI; };
+  const keep = pts0.map((p, i) => i === 0 || !!p.name || ang(i) > 20);
+  const arc = [0]; for (let i = 1; i <= n; i++) arc.push(arc[i - 1] + dist(pts0[i - 1], pts0[i % n]));
+  const at = (sArc) => { let i = 0; while (i < n - 1 && arc[i + 1] < sArc) i++; const L = arc[i + 1] - arc[i] || 1, t = (sArc - arc[i]) / L, a = pts0[i], b = pts0[(i + 1) % n]; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; };
+  const xy = [], bArc = [];     // 边界顶点及其在原轮廓上的弧长位置
+  const K = []; for (let i = 0; i < n; i++) if (keep[i]) K.push(i);
+  for (let k = 0; k < K.length; k++) {
+    const i0 = K[k], i1 = K[(k + 1) % K.length], s0 = arc[i0], s1 = i1 > i0 ? arc[i1] : arc[n] + arc[i1];
+    xy.push(pts0[i0].x, pts0[i0].y); bArc.push(s0);
+    const m = Math.max(1, Math.round((s1 - s0) / h));
+    for (let q = 1; q < m; q++) { const sq = s0 + (s1 - s0) * q / m, P = at(sq % arc[n]); xy.push(P.x, P.y); bArc.push(sq); }
+  }
+  const nB0 = xy.length / 2;
+  // 原轮廓点 → 最近的边界顶点（按弧长，单调）
   const outlineV = new Array(n);
+  { let v = 0; for (let i = 0; i < n; i++) { const si = arc[i]; while (v + 1 < nB0 && Math.abs(bArc[v + 1] - si) <= Math.abs(bArc[v] - si)) v++; outlineV[i] = v; } }
   const segV = new Array(n);
-  // 边界
-  for (let i = 0; i < n; i++) { outlineV[i] = xy.length / 2; xy.push(pts[i].x, pts[i].y); }
   for (let i = 0; i < n; i++) {
-    const a = pts[i], b = pts[(i + 1) % n];
-    const L = dist(a, b);
-    const k = Math.max(1, Math.round(L / h));
-    const seq = [outlineV[i]];
-    for (let s = 1; s < k; s++) {
-      const t = s / k;
-      seq.push(xy.length / 2);
-      xy.push(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
-    }
-    seq.push(outlineV[(i + 1) % n]);
+    const a = outlineV[i], b = outlineV[(i + 1) % n], seq = [a];
+    if (a !== b) { let v = a; while (v !== b) { v = (v + 1) % nB0; seq.push(v); } }
     segV[i] = seq;
   }
+  const pts = []; for (let v = 0; v < nB0; v++) pts.push({ x: xy[v * 2], y: xy[v * 2 + 1] });
   const nB = xy.length / 2;
   // 边界顺序
-  const ring = [];
-  for (let i = 0; i < n; i++) ring.push(...segV[i].slice(0, -1));
+  const ring = []; for (let v = 0; v < nB; v++) ring.push(v);
   // 内部点阵
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
@@ -41,7 +48,7 @@ export function meshPiece(pts, h) {
     for (let x = minX + (row % 2 ? h / 2 : 0); x < maxX; x += h) {
       if (!pointInPoly(x, y, pts)) continue;
       let md = Infinity;
-      for (let i = 0; i < n && md > 0.5 * h; i++) md = Math.min(md, closestOnSeg(x, y, pts[i], pts[(i + 1) % n]).d);
+      for (let i = 0, nP = pts.length; i < nP && md > 0.5 * h; i++) md = Math.min(md, closestOnSeg(x, y, pts[i], pts[(i + 1) % nP]).d);
       if (md > 0.5 * h) xy.push(x, y);
     }
   }

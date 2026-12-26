@@ -6,6 +6,24 @@ import { completeM } from './sizes.js';
 
 const ellipsePerim = (a, b) => Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
 
+/**
+ * 保形三次插值（Fritsch–Carlson / PCHIP，按实际高度间距）：关键截面之间不会冲过头再弯回来，
+ * 截面尺寸只在关键截面处转折，躯干表面没有一圈圈的鼓包和凹坑。
+ */
+function pchip(K, ch, y) {
+  const n = K.length;
+  if (y <= K[0].y) return K[0][ch]; if (y >= K[n - 1].y) return K[n - 1][ch];
+  let j = 0; while (j < n - 2 && K[j + 1].y < y) j++;
+  const h = k => K[k + 1].y - K[k].y, dl = k => (K[k + 1][ch] - K[k][ch]) / h(k);
+  const m = k => {
+    if (k === 0) return dl(0); if (k === n - 1) return dl(n - 2);
+    const d0 = dl(k - 1), d1 = dl(k); if (d0 * d1 <= 0) return 0;
+    const w1 = 2 * h(k) + h(k - 1), w2 = h(k) + 2 * h(k - 1);
+    return (w1 + w2) / (w1 / d0 + w2 / d1);
+  };
+  const H = h(j), t = (y - K[j].y) / H, t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * K[j][ch] + (t3 - 2 * t2 + t) * H * m(j) + (-2 * t3 + 3 * t2) * K[j + 1][ch] + (t3 - t2) * H * m(j + 1);
+}
 function catmull(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
   return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
@@ -33,10 +51,12 @@ export function createBody(M0, gender = 'female') {
     [yHip, { c: M.Hp * 0.955, kF: .72, kB: .88 }],   // 臀部后面的鼓起由人台上的臀部体块补上，围度按臀围校准
     [mid(yHip, yWaist, 0.52), { c: (M.Hp + M.W) / 2 + 0.6, kF: .74, kB: .80 }],
     [yWaist, { c: M.W, kF: .78, kB: .74 }],
-    [mid(yWaist, yBust, 0.47), { c: M.W + (M.B - M.W) * 0.40, kF: .77, kB: .69 }],
-    [yBust, { c: M.B * 0.83, kF: .80, kB: .62 }],   // 胸部的鼓起由人台上两个胸峰体块补上（formMesh），围度按胸围校准
-    [mid(yBust, ySP, 0.3), { c: M.B * 0.87, kF: .74, kB: .62 }],
-    [mid(yBust, ySP, 0.62), { c: M.B * 0.91, kF: .60, kB: .58 }],
+    // 腰 → 胸 → 肩：底下的躯干（胸廓）围度、宽度、后背厚度一路平顺地增加，不在胸围线处往回收
+    // （以前胸围线处躯干收细、全靠胸峰补围度，胸峰上下就各凹一圈，看着坑坑洼洼）
+    [mid(yWaist, yBust, 0.47), { c: M.W + (M.B - M.W) * 0.36, kF: .75, kB: .70 }],
+    [yBust, { c: M.B * 0.875, kF: .75, kB: .68 }],   // 胸峰体块（formMesh）只补前面的胸量，围度按胸围校准
+    [mid(yBust, ySP, 0.3), { c: M.B * 0.915, kF: .66, kB: .66 }],
+    [mid(yBust, ySP, 0.62), { c: M.B * 0.925, kF: .58, kB: .60 }],
     [ySP - 0.3, { rx: M.S / 2 - 2.7, rzF: 6.0, rzB: 7.0 }],
     [mid(ySP, ySNP, 0.55), { rx: 8.4, rzF: 5.6, rzB: 6.1 }],
     [ySNP, { c: M.N, kF: .92, kB: .92 }],
@@ -49,8 +69,8 @@ export function createBody(M0, gender = 'female') {
     [mid(yHip, yWaist, 0.52), { c: (M.Hp + M.W) / 2, kF: .74, kB: .74 }],
     [yWaist, { c: M.W, kF: .76, kB: .70 }],
     [mid(yWaist, yBust, 0.5), { c: M.W + (M.B - M.W) * 0.5, kF: .74, kB: .68 }],
-    [yBust, { c: M.B, kF: .78, kB: .66 }],
-    [mid(yBust, ySP, 0.3), { c: M.B * 1.0, kF: .68, kB: .64 }],
+    [yBust, { c: M.B * 0.975, kF: .78, kB: .66 }],
+    [mid(yBust, ySP, 0.3), { c: M.B * 0.975, kF: .68, kB: .64 }],
     [mid(yBust, ySP, 0.62), { c: M.B * 0.97, kF: .60, kB: .58 }],
     [ySP - 0.3, { rx: M.S / 2 - 2.4, rzF: 7.5, rzB: 8.5 }],
     [mid(ySP, ySNP, 0.55), { rx: 10.0, rzF: 6.8, rzB: 7.2 }],
@@ -72,10 +92,9 @@ export function createBody(M0, gender = 'female') {
     const y = Math.min(y1, y0 + i * STEP);
     let j = 0; while (j < K.length - 2 && K[j + 1].y < y) j++;
     const a = K[Math.max(0, j - 1)], b = K[j], c = K[j + 1], d = K[Math.min(K.length - 1, j + 2)];
-    const t = (y - b.y) / (c.y - b.y);
-    TX[i] = Math.max(1, catmull(a.rx, b.rx, c.rx, d.rx, t));
-    TF[i] = Math.max(1, catmull(a.rzF, b.rzF, c.rzF, d.rzF, t));
-    TB[i] = Math.max(1, catmull(a.rzB, b.rzB, c.rzB, d.rzB, t));
+    TX[i] = Math.max(1, pchip(K, 'rx', y));
+    TF[i] = Math.max(1, pchip(K, 'rzF', y));
+    TB[i] = Math.max(1, pchip(K, 'rzB', y));
   }
   function torsoAt(y) {
     if (y < y0 || y > y1) return null;

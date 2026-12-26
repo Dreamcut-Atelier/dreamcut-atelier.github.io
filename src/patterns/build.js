@@ -558,7 +558,9 @@ export function addLapel(front, t, o) {
 /** 驳领领子（半边，后中 x=0，沿领座翻折） */
 export function notchCollar(bn, gorge, stand = 3, fall = 4.5) {
   const L = bn + gorge;
-  return [P('CBT', 0, stand + fall), ...C({ x: 0, y: stand + fall }, { x: L * 0.5, y: stand + fall + 0.6 }, { x: L * 0.8, y: stand + fall }, { x: L + 3.2, y: stand + fall - 2.5 }, 4), P('FT', L + 3.2, stand + fall - 2.5), P('FB', L, 1.2), ...C({ x: L, y: 1.2 }, { x: L * 0.7, y: 0.3 }, { x: L * 0.4, y: 0 }, { x: bn, y: 0 }, 3), P('S', bn, 0), P('CB', 0, 0)];
+  // 外口线：后中处水平（左右拼起来是一条顺弧，不凹），往前顺到领尖；领下口：领前端 FB 顺到肩缝对位点 S，控制点都在 S 与 FB 之间（不会越过 S 再折回来）
+  const T = stand + fall, g = L - bn;
+  return [P('CBT', 0, T), ...C({ x: 0, y: T }, { x: L * 0.42, y: T }, { x: L * 0.85, y: T - 0.4 }, { x: L + 3.2, y: T - 2.5 }, 4), P('FT', L + 3.2, T - 2.5), P('FB', L, 1.2), ...C({ x: L, y: 1.2 }, { x: L - g * 0.4, y: 0.5 }, { x: bn + g * 0.3, y: 0 }, { x: bn, y: 0 }, 3), P('S', bn, 0), P('CB', 0, 0)];
 }
 
 // ======================================================================
@@ -620,8 +622,8 @@ export function buildGores(M0, lm, o) {
     const r = (M.W + (o.waistEase ?? 2)) / (2 * Math.PI) * (o.circle === 0.5 ? 2 : 1), a = Math.PI / n * (o.circle === 0.5 ? 0.5 : 1);
     const yA = yW + r, pts = [];
     const arc = (rr, from, to, k) => { const out = []; for (let i = 0; i <= k; i++) { const t = from + (to - from) * i / k; out.push({ x: rr * Math.sin(t), y: yA - rr * Math.cos(t) }); } return out; };
-    const top = arc(r, -a, a, 4), bot = arc(r + L, a, -a, 10);
-    pts.push(P('TL', top[0].x, top[0].y), ...top.slice(1, -1), P('TR', top[4].x, top[4].y), P('BR', bot[0].x, bot[0].y), ...bot.slice(1, -1), P('BL', bot[10].x, bot[10].y));
+    const kt = Math.max(12, Math.ceil(a * 2 * 180 / Math.PI / 2.5)), top = arc(r, -a, a, kt), bot = arc(r + L, a, -a, kt);   // 每段转角 ≤ 2.5°
+    pts.push(P('TL', top[0].x, top[0].y), ...top.slice(1, -1), P('TR', top[kt].x, top[kt].y), P('BR', bot[0].x, bot[0].y), ...bot.slice(1, -1), P('BL', bot[kt].x, bot[kt].y));
     return { pts, n };
   }
   const yF = o.flareFrom != null ? yW - o.flareFrom : yH;

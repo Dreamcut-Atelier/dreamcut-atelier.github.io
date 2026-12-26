@@ -5,6 +5,7 @@ import { BLOCK_EASE } from './systems.js';
 import { bbox } from '../core/geom.js';
 import { edgeLength, edgePath, mirrorPartner } from './piece.js';
 import { fixEdge } from '../sim/fitcheck.js';
+import { trueGarment } from './true.js';
 /** 腰线缝：把裙片腰线调到与上身腰线等长（移动侧腰点，等于自动调整省量） */
 /** 移动轮廓上第 i 个点，并把它与前后命名点之间的曲线点按比例一起带过去（闭合轮廓，首尾相接） */
 function nudgeIdx(pts, i, dx, dy) {
@@ -21,7 +22,7 @@ function nudgeIdx(pts, i, dx, dy) {
  * 缝合边等长：侧缝、公主线两边量出来不一样长时，较长一片把下端点（下摆）沿缝边缩回差值。
  * 对称片的镜像点同时移动。裤子侧缝在 pantsPieces 里已经按腰口调好，这里差值为 0 不动。
  */
-function matchSeams(out, kinds = ['side', 'princess', 'collar', 'hood']) {
+function matchSeams(out, kinds = ['side', 'princess', 'collar', 'hood'], pending = []) {
   const map = Object.fromEntries(out.pieces.map(p => [p.id, p]));
   for (const s of out.seams) {
     if (!kinds.includes(s.kind) || s.mirrored) continue;
@@ -33,7 +34,22 @@ function matchSeams(out, kinds = ['side', 'princess', 'collar', 'hood']) {
       const shared = new Set(out.seams.filter(t => t !== s && !t.mirrored && t.kind === s.kind && t.a.piece === s.a.piece && t.b.piece !== t.a.piece).flatMap(t => [t.a.from, t.a.to]));
       const ids = new Set([s.a.from, s.a.to]); const mp = id => mirrorPartner(A, id);
       const isShared = id => shared.has(id) || shared.has(mp(id));
-      if (!isShared(s.a.to)) freeEnd = 'to'; else if (!isShared(s.a.from)) freeEnd = 'from'; else continue;
+      if (!isShared(s.a.to)) freeEnd = 'to'; else if (!isShared(s.a.from)) freeEnd = 'from';
+      else {
+        // 两头都是分段点（领子后半段 S—S）：把两个分段点沿领下口各往外挪一半差值（只在领子上挪，衣身领口不动），
+        // 前半段随后由它的自由端（领前端）再对一次
+        const d = edgeLength(B, s.b.from, s.b.to) - edgeLength(A, s.a.from, s.a.to);
+        if (Math.abs(d) < 0.03) continue;
+        const path = edgePath(A, s.a.from, s.a.to); if (!path || path.length < 2) continue;
+        const n = A.pts.length;
+        for (const [ie, inner] of [[path[0], path[1]], [path[path.length - 1], path[path.length - 2]]]) {
+          const outer = (ie + (((inner - ie + n) % n) === 1 ? -1 : 1) + n) % n;   // 路径外侧的相邻点
+          const e = A.pts[ie], q = A.pts[outer], L = Math.hypot(q.x - e.x, q.y - e.y) || 1, k = Math.min(d / 2, L * 0.8);
+          e.x += (q.x - e.x) / L * k; e.y += (q.y - e.y) / L * k;
+        }
+        pending.push(s);
+        continue;
+      }
     }
     for (let it = 0; it < 8; it++) {
       const d = edgeLength(A, s.a.from, s.a.to) - edgeLength(B, s.b.from, s.b.to);
@@ -484,6 +500,8 @@ export function draftGarment(id, M, lm, params, sys = 'bunka') {
   const p = { ...defaultParams(g, lm, sys), ...params };
   const out = g.draft(M, lm, p, sys);
   matchSeams(out);   // 侧缝、公主线前后等长（下摆端修正）
+  trueGarment(out);  // 画顺：接缝两端对角、中线处对角、折角修圆
+  { const pend = []; matchSeams(out, undefined, pend); if (pend.length) matchSeams(out); }   // 画顺后长度有零点几毫米的变化，再对一次（领后半段改了以后前半段再对一次）
   autoLayout(out.pieces, lm);
   out.trims = out.trims || [];
   out.formulas = out.formulas || [];

@@ -35,13 +35,13 @@ export function makeFormSDF(body, withHead = false, withArms = true, withLegs = 
   const sB = torsoAt(lm.yBust), kB = Math.sqrt(M.B / 84);
   // 两个胸峰（中间平滑填满，像真人台的“胸桥”）
   // 年轻的胸型：胸峰位置高一点、圆而小巧（不往下坠）
-  const bust = fem ? [1, -1].map(sd => ({ x: sd * lm.bpX * 0.95, y: lm.yBust - 0.2, z: sB.rzF * 0.44, rx: 5.9 * kB, ry: 6.2 * kB, rz: sB.rzF * 0.56 + 2.6 * kB })) : [];
+  const bust = fem ? [1, -1].map(sd => ({ x: sd * lm.bpX * 0.95, y: lm.yBust - 0.2, z: sB.rzF * 0.44, rx: 5.9 * kB, ry: 6.2 * kB, rz: sB.rzF * 0.56 + 1.7 * kB })) : [];
   // 肩胛骨：后背上部两块很浅的鼓起
   const yBl = lm.yBust + (lm.ySP - lm.yBust) * 0.42, sBl = torsoAt(yBl);
   const blades = [1, -1].map(sd => ({ x: sd * sBl.rx * 0.42, y: yBl, z: -sBl.rzB + 2.6, rx: 6.2, ry: 8.5, rz: 3.0 }));
   // 臀部：后腰下方的圆润鼓起
   // 臀部：位置高、圆翘（年轻体型）
-  const sSeat = torsoAt(lm.yHip + 4), seat = fem ? [{ x: 0, y: lm.yHip + 3.6, z: -sSeat.rzB + 3.2, rx: sSeat.rx * 0.76, ry: 9.6, rz: 4.8 }] : [];
+  const sSeat = torsoAt(lm.yHip + 4), seat = fem ? [{ x: 0, y: lm.yHip + 3.2, z: -sSeat.rzB + 3.0, rx: sSeat.rx * 0.8, ry: 10.5, rz: 3.9 }] : [];   // 圆润但不突兀：凸出少一点、范围大一点
   function sdTorso(x, y, z) {
     const yc = Math.min(y1, Math.max(y0, y));
     const s = torsoAt(yc);
@@ -51,7 +51,10 @@ export function makeFormSDF(body, withHead = false, withArms = true, withLegs = 
     const d = Math.sqrt(u * u + v * v);
     const rho = Math.sqrt(x * x + z * z);
     const radial = d < 1e-6 ? -Math.min(s.rx, rz) : rho * (1 - 1 / d);
-    return Math.max(radial, y0 - y, y - y1);
+    // 颈桩顶面倒一个小圆角（平切的直角边网格化后是一圈锯齿）
+    const r = 0.8, qx = radial + r, qy = y - y1 + r;
+    const top = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+    return Math.max(top, y0 - y);
   }
   function sdChain(ch, x, y, z) {
     let best = 1e9;
@@ -75,10 +78,13 @@ export function makeFormSDF(body, withHead = false, withArms = true, withLegs = 
     return k1 < 1e-9 ? -Math.min(E.rx, E.ry, E.rz) : k0 * (k0 - 1) / k1;
   }
   // 臀下体块：从臀围线往下略收，到大腿根平切，底边倒圆（Wolf 人台的下摆）
+  // 臀围线处真实的后背最远点（躯干 + 臀部体块），下摆体块后面跟着它往下收，臀下不会凹进去一道
+  let zSeatHip = sHip.rzB;
+  if (fem) { let lo = 0, hi = 40; for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; const dT = sdTorso(0, FG.yHipL, -m); let dd = dT; for (const E of seat) dd = smin(dd, sdEll(E, 0, FG.yHipL, -m), 5.5); if (dd < 0) lo = m; else hi = m; } zSeatHip = Math.max(sHip.rzB, lo); }
   function sdLower(x, y, z) {
     const t = Math.min(1, Math.max(0, (FG.yHipL - y) / (FG.yHipL - FG.yBot)));
     const k = 1 - 0.09 * t * t;
-    const rx = sHip.rx * k, rz = (z >= 0 ? sHip.rzF * 0.98 : sHip.rzB * (1 - 0.06 * t)) * k;
+    const rx = sHip.rx * k, rz = (z >= 0 ? sHip.rzF * 0.98 : (sHip.rzB + (zSeatHip - sHip.rzB) * (1 - t)) * (1 - 0.06 * t)) * k;
     const u = x / rx, v = z / rz, dd = Math.sqrt(u * u + v * v), rho = Math.sqrt(x * x + z * z);
     const radial = dd < 1e-6 ? -Math.min(rx, rz) : rho * (1 - 1 / dd);
     const r = 1.6, qx = radial + r, qy = FG.yBot - y + r;
@@ -97,7 +103,7 @@ export function makeFormSDF(body, withHead = false, withArms = true, withLegs = 
   // 做法：一根上粗下细的圆柱（肩头 → 腋下），肩头圆、下面顺着收进躯干侧面，没有吊在外面的“球”
   const sArm = torsoAt(lm.yArmpit + 0.5);
   // 肩头小巧、圆润、略往下溜（年轻女性的肩型）
-  const capA = { x: M.S / 2 - 4.0, y: lm.ySP - 2.9, z: -0.8, r: 4.0 }, capB = { x: sArm.rx - 3.0, y: lm.yArmpit + 0.5, z: -0.6, r: 2.9 };
+  const capA = { x: M.S / 2 - 3.6, y: lm.ySP - 3.7, z: -0.7, r: 3.5 }, capB = { x: sArm.rx - 2.8, y: lm.yArmpit + 0.5, z: -0.6, r: 2.7 };   // 肩头顶在肩点下 0.2 cm，不高出肩线
   function sdCap(x, y, z) {
     const ax = Math.abs(x), bx = capB.x - capA.x, by = capB.y - capA.y, bz = capB.z - capA.z, L2 = bx * bx + by * by + bz * bz;
     let t = ((ax - capA.x) * bx + (y - capA.y) * by + (z - capA.z) * bz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -107,12 +113,12 @@ export function makeFormSDF(body, withHead = false, withArms = true, withLegs = 
     let d = sdTorso(x, y, z);
     for (const E of bust) d = smin(d, sdEll(E, x, y, z), 3.4);
     for (const E of blades) d = smin(d, sdEll(E, x, y, z), 3.0);
-    for (const E of seat) d = smin(d, sdEll(E, x, y, z), 4.0);
-    d = withArms ? smin(d, sdDelt(x, y, z), 2.6) : smin(d, sdCap(x, y, z), 3.4);
+    for (const E of seat) d = smin(d, sdEll(E, x, y, z), 5.5);
+    d = withArms ? smin(d, sdDelt(x, y, z), 2.6) : smin(d, sdCap(x, y, z), 4.2);
     if (withLegs) {
       d = smin(d, Math.min(sdChain(legs[0], x, y, z), sdChain(legs[1], x, y, z)), 3.2);
       d = Math.max(d, FG.yAnk - y);                       // 裤装人台：腿到脚踝平切
-    } else d = smin(d, sdLower(x, y, z), 1.4);
+    } else d = Math.min(d, sdLower(x, y, z));   // 下摆体块在臀围线与躯干同大、同为竖直，直接合并就是顺的（smin 会在臀围线鼓一圈棱）
     if (withArms) d = smin(d, Math.min(sdChain(arms[0], x, y, z), sdChain(arms[1], x, y, z)), 2.4);
     if (withHead) d = smin(d, sdEll(head, x, y, z), 2.2);
     return d;
@@ -279,6 +285,19 @@ export function formTapes(body, sdf, grad, opts = {}) {
     const sh = [], x0 = body.torsoAt(lm.ySNP).rx, x1 = M.S / 2 - 1.2;
     for (let k = 0; k <= 16; k++) { const t = k / 16; sh.push(proj(sd * (x0 + (x1 - x0) * t), lm.ySNP + 3 - (lm.ySNP - lm.ySP) * t, -0.6)); }
     tapes.push({ pts: sh, closed: false });
+  }
+  // 加密：相邻两点最多 0.6 cm（肩头这种弯得急的地方，稀疏的点连成的扁带会钻进人台里，看着一段一段的）
+  for (const t of tapes) {
+    for (let pass = 0; pass < 4; pass++) {
+      const out = [], n0 = t.pts.length;
+      for (let i = 0; i < n0; i++) {
+        const a = t.pts[i]; out.push(a);
+        if (!t.closed && i === n0 - 1) break;
+        const b = t.pts[(i + 1) % n0], L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        if (L > 0.6) out.push(proj((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2));
+      }
+      t.pts = out;
+    }
   }
   // 平滑：带子贴着曲面走，不能有折角（胸点、肩顶附近投影会跳）——平均后再投回曲面，反复几次
   for (const t of tapes) {
