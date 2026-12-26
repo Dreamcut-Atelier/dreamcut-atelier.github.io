@@ -1,3 +1,4 @@
+import { isOwner } from '../core/owner.js';
 import { guest } from '../core/persist.js';
 import { money, moneyText, COIN, tape, PIN, stamp, CHALK_TICK } from './motif.js';
 // 左侧面板：服型 / 面料 / 配件 / 衣片 / 物理 / 人台 / 挑战
@@ -115,7 +116,7 @@ function fabric() {
     <div class="bigsw"><img src="${cur}" alt="当前面料预览"><div><b>${esc(fab.zh)}</b> <small style="color:var(--mute)">${esc(fab.en)}</small><p class="note" style="margin:4px 0">${esc(fab.note)}</p><div class="kv"><span>克重</span><b>${fab.gsm} g/m²</b><span>厚度</span><b>${fab.thick} mm</b><span>弯曲刚度</span><b>${fab.phys.bend}</b><span>光泽</span><b>${fab.metal > 0.5 ? '金属闪光' : fab.sheen > 0.7 ? '高' : fab.sheen > 0.3 ? '中' : '哑光'}</b></div></div></div>
     <div class="chips fgc">${[['all', '全部'], ...FABRIC_GROUPS].map(([g, gz]) => `<button data-fg="${g}" class="${fgrp === g ? 'on' : ''}">${gz}</button>`).join('')}</div>
     <div class="sw">${sw}</div>
-    <p class="note">带价格的面料可以在「市场」用纽扣购买（沙盒模式全部解锁）。</p>
+    <p class="note">带价格的面料可以在「市场」用纽扣购买${isOwner ? '（沙盒模式全部解锁）' : ''}。</p>
     <h3>旅行特产</h3><div class="sw">${swc}</div>
     <p class="note">只能在小镇车站出发、到当地集市购买。</p>
     <h3>染色</h3>

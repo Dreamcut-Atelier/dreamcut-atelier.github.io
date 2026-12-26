@@ -1,3 +1,4 @@
+import { isOwner } from '../core/owner.js';
 import { store, guest } from '../core/persist.js';
 import { openPractice, practiceStats } from './practice.js';
 import { pickGames, getGame, addSkill, skillBonus, skillsHTML, fineUnlocked, FINE_MIN, skillLv, SKILLS } from './craft.js';
@@ -42,6 +43,7 @@ export function initHUD(ctx) {
   document.getElementById('mapClose').onclick = closeMap;
   document.getElementById('mapTod').onclick = () => { const order = ['auto', 'day', 'dusk', 'night']; profile.tod = order[(order.indexOf(profile.tod || 'auto') + 1) % 4]; saveProfile(); applyTod(); X.toast({ auto: '光线：跟随现实时间', day: '光线：白天', dusk: '光线：黄昏', night: '光线：夜晚' }[profile.tod]); };
   document.getElementById('mapHome').onclick = () => town && town.home();
+  if (isOwner) { const l = document.getElementById('mapSbxL'); l.hidden = false; l.style.display = ''; }
   document.getElementById('mapSbx').onchange = e => { profile.sandbox = e.target.checked; saveProfile(); X.refresh(); };
   renderTop(); renderQuest(); initQuestCard();
   setInterval(() => { renderQuest(); }, 700);
@@ -157,9 +159,9 @@ export function openHub() {
       <button data-mode="week">${ART.week}<b>时装周挑战</b><small>限时主题赛，三位评委打分，与其他工作室排名，然后走秀。</small></button>
       <button data-mode="free">${ART.free}<b>自由创作</b><small>不设目标，用已解锁的面料和服型随意打版。</small></button>
     </div>
-    <label class="chk" style="margin-top:10px"><input type="checkbox" id="sbx" ${profile.sandbox ? 'checked' : ''}> 沙盒模式：全部面料、配件与服型直接解锁（不影响进度）</label>`);
+    ${isOwner ? `<label class="chk" style="margin-top:10px"><input type="checkbox" id="sbx" ${profile.sandbox ? 'checked' : ''}> 沙盒模式：全部面料、配件与服型直接解锁（不影响进度）</label>` : ''}`);
   b.querySelectorAll('[data-mode]').forEach(x => x.onclick = () => { const m = x.dataset.mode; closeDlg(); if (m === 'studio') openBoard(); else if (m === 'career') openCareer(); else if (m === 'week') openWeek(); else { session.mode = 'free'; saveSession(); renderQuest(); } });
-  b.querySelector('#sbx').onchange = e => { profile.sandbox = e.target.checked; saveProfile(); X.refresh(); };
+  if (isOwner) b.querySelector('#sbx').onchange = e => { profile.sandbox = e.target.checked; saveProfile(); X.refresh(); };
 }
 
 // ---------- 工作室：订单看板 ----------

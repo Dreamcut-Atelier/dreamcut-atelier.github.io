@@ -1,4 +1,5 @@
 // 裁梦工坊 · 应用入口：把人台、制版、布料模拟、三维预览、2D 编辑器、面板和导出串起来
+import { justActivated } from './core/owner.js';
 import { store, guest, keepForever, onSaveFail } from './core/persist.js';
 import { state, on, commit, undo, redo, resetHistory, projectJSON, loadProject, loadAutosave, flushAutosave, loadWardrobe, saveWardrobe, pieceById, canUndo, canRedo } from './core/store.js';
 import { setUnit } from './core/units.js';
@@ -455,6 +456,7 @@ function boot() {
   });
   if (state.legacy) upgradeLegacy();
   restorePrint();
+  if (justActivated) setTimeout(() => toast('已认出这是你的设备：沙盒模式已打开，只有这台能用'), 1200);
   // 游客存档：离开页面前把没写的改动写掉；写不进去时说明原因
   addEventListener('pagehide', flushAutosave);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushAutosave(); });
@@ -743,7 +745,7 @@ boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window && !/claude\.ai|claudeusercontent/.test(location.hostname)) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   // 网站更新后，开着的页面还是旧版：隔一会儿看一下 version.json，有新版就在左下角提示刷新
-  const BUILD = '2026-12-26c';
+  const BUILD = '2026-12-26d';
   let shown = false;
   const check = () => {
     if (shown || document.hidden) return;

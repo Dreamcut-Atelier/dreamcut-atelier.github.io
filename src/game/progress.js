@@ -1,4 +1,5 @@
 // 玩家进度：纽扣、经验/等级、口碑、已购面料与配件、关卡记录；本地保存
+import { isOwner, justActivated } from '../core/owner.js';
 import { store } from '../core/persist.js';
 import { FABRICS, getFabric } from '../render/fabrics.js';
 import { TRIM_PRICE } from '../render/trims.js';
@@ -47,6 +48,7 @@ export const profile = {
 };
 export function loadProfile() {
   try { Object.assign(profile, JSON.parse(store.getItem(KEY) || '{}')); } catch (e) { /* 忽略 */ }
+  if (!isOwner) profile.sandbox = false; else if (justActivated) { profile.sandbox = true; saveProfile(); }   // 沙盒模式只在作者的设备上有
   profile.owned = { fabrics: [], trims: [], dyes: [], garments: [], mixed: [], ...(profile.owned || {}) };
   profile.week = { played: 0, wins: 0, best: 0, ...(profile.week || {}) };
   profile.travel = { passes: [], stamps: [], ...(profile.travel || {}) };
