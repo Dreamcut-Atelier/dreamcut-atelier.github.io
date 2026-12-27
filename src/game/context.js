@@ -3,6 +3,32 @@ import { state } from '../core/store.js';
 import { getFabric } from '../render/fabrics.js';
 import { hsl } from './progress.js';
 import { edgeLength } from '../patterns/piece.js';
+import { draftGarment } from '../patterns/blocks.js';
+import { createBody } from '../body/bodyModel.js';
+
+// 手动拖过纸样以后，裙长、裙摆、袖长、膝围以「现在的纸样」为准：和按参数画出来的那张比，差多少就加多少
+const side = (pc, y) => { let m = 0; const P = pc.pts, n = P.length; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; if ((a.y - y) * (b.y - y) <= 0 && a.y !== b.y) m = Math.max(m, a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)); } return m; };
+const minY = pc => Math.min(...pc.pts.map(p => p.y));
+function sizeUp(pieces, lm) {
+  const of = t => pieces.filter(p => p.zone && p.zone.type === t), low = L => L.length ? Math.min(...L.map(minY)) : null;
+  const torso = of('body').length ? of('body') : of('leg'), hem = low(torso);
+  const front = of('body').filter(p => !(p.zone.angle || 0)).sort((a, b) => minY(a) - minY(b))[0], leg = of('leg')[0];
+  return { hem, cuff: low(of('arm')), flare: front ? side(front, minY(front) + 4) : null, knee: leg ? side(leg, lm.yKnee) : null };
+}
+let refKey = '', ref = null, refLm = null;
+export function realParams() {
+  const p = state.params || {};
+  try {
+    const key = state.garmentId + JSON.stringify(p) + JSON.stringify(state.M);
+    if (key !== refKey) { refLm = createBody(state.M, state.gender).lm; ref = sizeUp(draftGarment(state.garmentId, state.M, refLm, p).pieces, refLm); refKey = key; }
+    const now = sizeUp(state.pieces, refLm), o = { ...p }, d = (a, b) => (a == null || b == null ? 0 : a - b), snap = v => Math.abs(v) < 0.3 ? 0 : v;
+    if (p.length != null) o.length = p.length + snap(d(ref.hem, now.hem));
+    o.flare = (p.flare || 0) + snap(d(now.flare, ref.flare));
+    if (p.sleeve != null) o.sleeve = p.sleeve + snap(d(ref.cuff, now.cuff));
+    if (p.knee != null && ref.knee > 1 && now.knee > 1) o.knee = p.knee * (Math.abs(now.knee - ref.knee) < 0.1 ? 1 : now.knee / ref.knee);
+    return o;
+  } catch (e) { return p; }
+}
 
 // 新配件在评判时也算作对应的大类（例如包扣、盘扣算纽扣，各种拉链都算拉链）
 const FAM = { covered: 'button', horn: 'button', snap: 'button', jeanBtn: 'button', frog: 'button', knot: 'button', invisZip: 'zipper', nylonZip: 'zipper', resinZip: 'zipper', twoWayZip: 'zipper', decoZip: 'zipper', crystalChain: 'crystal', beadPatch: 'embroidery', cnPatch: 'embroidery', rose: 'flower', beadEdge: 'crystal', cnBinding: 'piping', grosgrain: 'belt', ribHem: 'ribTrim', ribCuff: 'ribTrim' };
@@ -25,7 +51,7 @@ export function designCtx(extra = {}) {
     worst = Math.max(worst, d);
   }
   return {
-    ...state, fab, color, hue: c.h, sat: c.s, lum: c.l,
+    ...state, params: realParams(), fab, color, hue: c.h, sat: c.s, lum: c.l,
     // 旅行特产按所属面料大类参与评判（例如真丝重缎算缎面）
     fabric: { ...state.fabric, id: fab.family || fab.id, realId: fab.id, city: fab.city || null },
     trimTypes: new Set(withFam(trims.map(t => t.type))), trimCount: trims.length, edge, darts, arcs,

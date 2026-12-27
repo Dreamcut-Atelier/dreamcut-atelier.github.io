@@ -1,5 +1,6 @@
 // 工艺学堂：练习场。所有做工小游戏随时练，不用接单；分数不算进做工技能，只记个人最佳。
 // 自由练习（难度、练习面料）· 教学关 · 计时挑战 · 每日一题 · 立裁课程 · 我的记录与徽章
+import { isGame } from '../core/mode.js';
 import { store } from '../core/persist.js';
 import { state } from '../core/store.js';
 import { GAMES, getGame } from './craft.js';
@@ -101,7 +102,8 @@ let X = null, tab = 'free', diff = 1, fabSel = 0;
 export function initPractice(api) { X = api; }
 export function openPractice(t) {
   if (t) tab = t;
-  const TABS = [['free', '自由练习'], ['tut', '教学关'], ['challenge', '计时挑战'], ['daily', '每日一题'], ['lessons', '立裁课程'], ['records', '我的记录']];
+  const TABS = [['free', '自由练习'], ['tut', '教学关'], ['challenge', '计时挑战'], ['daily', '每日一题'], ['lessons', '立裁课程'], ['records', '我的记录']].filter(t => !(isGame() && t[0] === 'lessons'));
+  if (isGame() && tab === 'lessons') tab = 'free';
   const b = X.dlg(`<h2>工艺学堂 <small class="en">École d'Atelier</small></h2>
     <p class="note">不用接单，随时来练。这里的分数不算进做工技能，只记个人最佳和徽章。</p>
     <div class="tabs ptabs">${TABS.map(([k, zh]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${zh}</button>`).join('')}</div>

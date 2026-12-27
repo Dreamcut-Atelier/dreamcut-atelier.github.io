@@ -18,6 +18,10 @@ import { designCtx } from '../game/context.js';
 import { bbox } from '../core/geom.js';
 import { SEAM_COLORS, SEAM_NAMES } from '../export/layout.js';
 
+import { isGame } from '../core/mode.js';
+import { DESC_EASY } from '../game/easycopy.js';
+import { realParams } from '../game/context.js';
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let tab = 'garment';
 let api = null;
@@ -38,6 +42,7 @@ export function setThumbs(t) { thumbs = t; }
 
 export function render() {
   if (!el) return;
+  if (isGame() && !['garment', 'fabric', 'trim'].includes(tab)) return showTab('garment');
   const fn = { garment, fabric, trim, piece, physics, body, game }[tab];
   el.innerHTML = fn();
   bind[tab] && bind[tab]();
@@ -67,7 +72,8 @@ function paramRow(p) {
 function garment() {
   const g = getGarment(state.garmentId);
   if (!gcat) gcat = g.cat;
-  const card = x => { const ok = canUseGarment(x.id); return `<button class="card ${x.id === state.garmentId ? 'on' : ''} ${ok ? '' : 'locked'}" data-g="${x.id}">${thumbs[x.id] || '<svg></svg>'}<div><b>${esc(x.zh)}</b><small>${esc(x.desc)}</small>${ok ? '' : `<span class="lk">Lv.${GARMENT_LEVEL[x.id] || 1} 解锁</span>`}</div></button>`; };
+  const card = x => { const ok = canUseGarment(x.id); return `<button class="card ${x.id === state.garmentId ? 'on' : ''} ${ok ? '' : 'locked'}" data-g="${x.id}">${thumbs[x.id] || '<svg></svg>'}<div><b>${esc(x.zh)}</b><small>${esc(isGame() ? DESC_EASY[x.id] || '' : x.desc)}</small>${ok ? '' : `<span class="lk">Lv.${GARMENT_LEVEL[x.id] || 1} 解锁</span>`}</div></button>`; };
+  if (isGame()) return garmentEasy(g, card);
   const groups = [];
   for (const p of g.params) { const k = p.g || '其他'; let gr = groups.find(x => x[0] === k); if (!gr) groups.push(gr = [k, []]); gr[1].push(p); }
   const formulas = (state.formulas || []).map(([zh, f, v]) => `<tr><td>${esc(zh)}</td><td>${esc(f)}</td><td>${v ? (/[°%]/.test(zh) ? v : fmt(v)) : ''}</td></tr>`).join('');
@@ -81,8 +87,23 @@ function garment() {
     <div class="row2"><button id="pReset">恢复默认参数</button></div>
     ${formulas ? `<details class="pgrp fx"><summary>制版公式 · Armstrong<small>核对用</small></summary><table class="fxt"><thead><tr><th>部位</th><th>公式</th><th>${unitLabel()}</th></tr></thead><tbody>${formulas}</tbody></table><p class="note">公式按常见教材整理；如果和你用的教材不一致，告诉我具体哪一条，我来改。</p></details>` : ''}`;
 }
+/** 游戏模式：只选款式，再用「大一点 / 小一点」改。按钮和「拉轮廓」是同一个动作，不会把拖过的形状重画掉 */
+function garmentEasy(g, card) {
+  const p = realParams(), n = v => `${Math.round(v)} cm`, has = t => state.pieces.some(q => q.zone && q.zone.type === t);
+  const legs = has('leg'), row = (zh, k, val, a, b) => `<div class="nudge"><span>${zh}${val ? `<small>${val}</small>` : ''}</span><button data-nd="${k}:-1">${a}</button><button data-nd="${k}:1">${b}</button></div>`;
+  const rows = [
+    p.length != null ? row(legs ? '裤长' : /dress|skirt/.test(g.cat) ? '裙长' : '衣长', 'len', n(p.length), '短一点', '长一点') : '',
+    p.length != null ? row(legs ? '裤脚' : '下摆', 'hem', '', '收窄', '放大') : '', row(legs ? '裤腿' : '腰身', 'side', '', '瘦一点', '宽一点'),
+    has('arm') && p.sleeve != null ? row('袖长', 'arm', n(p.sleeve), '短一点', '长一点') : '',
+  ];
+  return `<h3>选一个款式</h3><div class="chips" id="catChips">${CATS.map(([k, zh]) => `<button data-cat="${k}" class="${gcat === k ? 'on' : ''}">${k === 'block' ? '基础款' : esc(zh)}</button>`).join('')}</div>
+    <div class="cards">${GARMENTS.filter(x => x.cat === gcat).map(card).join('')}</div>
+    <h3>改一改 · ${esc(g.zh)}</h3>${rows.join('')}<p class="note">也可以点「拉轮廓」，直接拖布片边上的红色圆点。</p>
+    <div class="row2"><button id="pReset">恢复原来的样子</button></div>`;
+}
 const bind = {};
 bind.garment = () => {
+  el.querySelectorAll('[data-nd]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.nd.split(':'); api.easyNudge(k, +d); });
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => api.setGarment(b.dataset.g));
   el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { gcat = b.dataset.cat; render(); });
   el.querySelectorAll('details.pgrp').forEach(d => d.ontoggle = () => { if (d.dataset.grp) { if (d.open) openGroups.add(d.dataset.grp); else openGroups.delete(d.dataset.grp); } });

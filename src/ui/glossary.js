@@ -1,5 +1,6 @@
 // 名词引导：订单 / 关卡 / 主题里出现的面料、配件、印花、款式、颜色、工具名都可以点击，
 // 弹出「这是什么 · 在哪里找 · 是否已解锁」，并能一键带你过去。
+import { isGame, plain } from '../core/mode.js';
 import { FABRICS, PRINTS } from '../render/fabrics.js';
 import { TRIMS, EDGE_TRIMS, TRIM_PRICE } from '../render/trims.js';
 import { GARMENTS, CATS } from '../patterns/blocks.js';
@@ -87,6 +88,7 @@ const lookup = new Map(WORDS.map(([w, i]) => [w, i]));
 
 /** 把一段纯文本变成带可点击名词的 HTML */
 export function linkify(text) {
+  if (isGame()) return esc(plain(text));   // 游戏模式：大白话，不带名词链接
   const s = String(text ?? ''); let out = '', last = 0, m;
   RX.lastIndex = 0;
   while ((m = RX.exec(s))) {

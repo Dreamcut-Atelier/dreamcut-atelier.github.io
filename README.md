@@ -547,3 +547,12 @@ npm start            # 等同于 npx serve -l 5173 .
 - 不用登录：每台设备（每个浏览器）一份独立记录，自动生成游客编号；等级、纽扣、订单、关卡、衣橱、照片、纸样、立裁项目都在本机。
 - `core/persist.js`：每条记录同时写 localStorage 和 IndexedDB，localStorage 满了自动改用 IndexedDB；关页面 / 切后台时立即写掉没保存的改动；上传的印花照片也会保存。
 - 清除浏览器数据、无痕模式会丢记录；换浏览器、换网址是新的记录。
+
+## 30. 游戏模式 / 专业模式（2026-12-26e）
+
+- 全局状态 `state.appMode: 'game' | 'pro'`，在 `src/core/mode.js`。`setAppMode()` 写入本机存储 `atelier.mode`、设置 `<html data-mode>` 并通知界面；新手引导是否完成存在 `atelier.tourDone`。
+- 切换只换界面：显隐在 `css/mode.css`，按钮文字在 `main.js` 的 `LABELS`。纸样、面料、3D 成衣对象和撤销记录都不动。
+- 欢迎页 `#welcome`；3 步引导 `src/ui/tour.js`。
+- 「拉轮廓」用 `src/editor/easyDrag.js`：每片只给几个大圆点，前后片用同一个变形、移动同样的厘米数，缝边保持等长。左侧「长一点 / 宽一点」是同一个动作。
+- 订单里的长度、裙摆、袖长、裤腿按现在的纸样算（`context.js` 的 `realParams()`），拖出来的和用滑杆调的都算数。
+- 游戏模式文案在 `src/game/easycopy.js`；其余动态内容里的术语由 `mode.js` 的 `plain()` 兜底替换。需要专业工具的关卡（c3、c4、c7、c8、c9）和「试样」订单只在专业模式出现。

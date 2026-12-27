@@ -2,6 +2,7 @@
 import { state, pieceById } from '../core/store.js';
 import { closestEdge, closestOnSeg, bbox, dist, uid, pointInPoly } from '../core/geom.js';
 import { edgePath, mirrorPartner, makePiece } from '../patterns/piece.js';
+import { easyHandles, easyStart, easyMove } from './easyDrag.js';
 import { cutGeometry, seamNumbering, SEAM_COLORS } from '../export/layout.js';
 import { fmt } from '../core/units.js';
 import { getTrim } from '../render/trims.js';
@@ -108,7 +109,8 @@ export class Editor2D {
       }
     }
     // 缝合线
-    state.seams.forEach((sm, i) => {
+    const game = state.appMode === 'game';   // 游戏模式：不画缝合编号，圆点换成少而大的几个
+    if (!game) state.seams.forEach((sm, i) => {
       const col = SEAM_COLORS[i % SEAM_COLORS.length];
       const n = num.get(sm.id);
       for (const side of [sm.a, sm.b]) {
@@ -128,6 +130,13 @@ export class Editor2D {
     // 编辑手柄
     const showHandles = pc => (editing && (sel.piece === pc.id || state.tool === 'seam' || state.tool === 'measure')) || (state.tool === 'select' && sel.piece === pc.id);
     for (const pc of state.pieces) {
+      if (game) {
+        if (state.tool === 'point') easyHandles(pc, this.api.lm()).forEach((h, i) => {
+          const [x, y] = this.S(pc, h), on = this.drag && this.drag.kind === 'easy' && this.drag.pc === pc && this.drag.i === i;
+          out.push(`<g data-eh="${i}" data-pc="${pc.id}" class="eh" style="cursor:${h.kind === 'side' ? 'ew' : h.s ? 'move' : 'ns'}${h.s && h.kind === 'hem' ? '' : '-resize'}"><circle cx="${x}" cy="${y}" r="17" fill="transparent"/><circle cx="${x}" cy="${y}" r="${on ? 9.5 : 7.5}" fill="#b2322e" stroke="#fff" stroke-width="2.5"/></g>`);
+        });
+        continue;
+      }
       if (!showHandles(pc)) continue;
       for (const p of pc.pts) {
         const [x, y] = this.S(pc, p);
@@ -241,6 +250,16 @@ export class Editor2D {
       else { state.sel.piece = null; state.sel.seam = null; this.api.select(); panStart(); this.render(); }
       return;
     }
+    if (tool === 'point' && state.appMode === 'game') {
+      const g = tg.closest && tg.closest('[data-eh]');
+      if (g) {
+        const pc = pieceById(g.dataset.pc), i = +g.dataset.eh, lm = this.api.lm(), h = easyHandles(pc, lm)[i];
+        state.sel.piece = pc.id;
+        this.drag = { kind: 'easy', pc, i, h, w0: w, E: easyStart(pc, h, lm) }; this.render(); return;
+      }
+      if (!this.hitPiece(w)) panStart();
+      return;
+    }
     if (tool === 'point') {
       const pid = tg.dataset && tg.dataset.pt;
       if (pid) {
@@ -324,6 +343,9 @@ export class Editor2D {
       this.applyPointDrag(D, dx, dy);
       D.moved = true;
       this.render(); this.api.geometry(D.pc.id);
+    } else if (D.kind === 'easy') {
+      easyMove(D.E, w.x - D.w0.x, w.y - D.w0.y);
+      D.moved = true; this.render(); this.api.geometry(D.pc.id); this.api.easyHint && this.api.easyHint(D.pc, D.h);
     } else if (D.kind === 'trim') {
       const l = this.local(D.pc, w);
       D.t.x = D.t.inst === 'mirror' ? -l.x : l.x; D.t.y = l.y; D.moved = true; this.render();
@@ -385,12 +407,14 @@ export class Editor2D {
     const D = this.drag; this.drag = null;
     if (!D || !D.moved) return;
     if (D.kind === 'point') this.api.commit('修改纸样点');
+    if (D.kind === 'easy') { if (state.trims.length) this.api.trimsChanged(); this.api.commit('拉轮廓'); }
     if (D.kind === 'layout') this.api.commit('移动衣片');
     if (D.kind === 'scale') { this.api.trimsChanged(); this.api.commit('缩放衣片'); }
     if (D.kind === 'trim') { this.api.trimsChanged(); this.api.commit('移动配件'); }
   }
 
   dbl(e, X0, Y0) {
+    if (state.appMode === 'game') return;   // 加点、转弧线只在专业模式
     if (state.tool !== 'point' && state.tool !== 'select') return;
     const [X, Y] = X0 !== undefined ? [X0, Y0] : this.evXY(e), w = this.W(X, Y);
     // 按坐标找最近的点（弧线上的中间点归到它的控制点）

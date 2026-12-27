@@ -41,6 +41,9 @@ export const CAREER = [
     steps: [S('下载一份打版图', c => !!c.flags.exported)] },
 ];
 
+/** 游戏模式里能玩的关（其余要用到画衣片、收省、导入纸样等专业工具） */
+export const careerIsGame = id => ['c1', 'c2', 'c5', 'c6'].includes(id);
+
 export function careerStatus(id, ctx) {
   const lv = CAREER.find(x => x.id === id);
   const res = lv.steps.map(s => { let ok = false; try { ok = !!s.t(ctx); } catch (e) { ok = false; } return { zh: s.zh, ok }; });

@@ -6,6 +6,8 @@ import { money, moneyText, COIN, tape, PIN, stamp, CHALK_TICK } from './motif.js
 import { cutTransition } from './transition.js';
 import * as sfx from './sfx.js';
 import { FABRIC_GROUPS } from '../render/fabrics.js';
+import { isGame, plain } from '../core/mode.js';
+import { ORDER_EASY, PRO_ORDERS, easyCheck, easyCareer, careerIsGame, TIPS_EASY, TOWN_EASY } from '../game/easycopy.js';
 import { linkify } from './glossary.js';
 // 游戏层界面：顶栏纽扣/等级、任务卡、玩法大厅、订单看板、商店、结算、时装周走秀
 import { state } from '../core/store.js';
@@ -47,13 +49,15 @@ export function initHUD(ctx) {
   document.getElementById('mapSbx').onchange = e => { profile.sandbox = e.target.checked; saveProfile(); X.refresh(); };
   renderTop(); renderQuest(); initQuestCard();
   setInterval(() => { renderQuest(); }, 700);
-  setTimeout(openMap, 300);
+  document.getElementById('hudTask').onclick = () => toggleQuest();
 }
+/** 切换模式后：任务卡、小镇名牌按新文案重画（不动订单和进度） */
+export function refreshMode() { lastHTML = ''; renderTop(); renderQuest(); if (town && !document.getElementById('map').hidden) mapInfo(); }
 const saveSession = () => { try { store.setItem('atelier.session', JSON.stringify(session)); } catch (e) { /* 忽略 */ } };
 
 export function renderTop() {
   const L = level();
-  document.getElementById('hudCoins').innerHTML = `${money(profile.coins)}`;
+  document.getElementById('hudCoins').innerHTML = `<span class="mfull">${money(profile.coins)}</span><span class="mnum">${COIN}${profile.coins}</span>`;   // 手机竖屏只显示总数
   document.getElementById('hudLevel').innerHTML = tape(L);
   document.getElementById('hudLevel').title = L.next ? `软尺量到 ${Math.round(L.pct * 150)} cm 就升级（经验 ${profile.xp} / ${L.next.xp}）` : '已满级';
 }
@@ -100,19 +104,25 @@ function openMapNow() {
         onEnter: id => { tip.hidden = true; enterLoc(id); },
         onHover: (id, e) => {
           if (!id || !e) { tip.hidden = true; return; }
-          const r = el.getBoundingClientRect(); tip.hidden = false; tip.textContent = LOCATIONS[id][2];
+          const r = el.getBoundingClientRect(); tip.hidden = false; tip.textContent = (isGame() && TOWN_EASY[id]) || LOCATIONS[id][2];
           tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 250) + 'px'; tip.style.top = (e.clientY - r.top + 16) + 'px';
         },
       });
     } catch (err) { console.error(err); X.toast('3D 小镇加载失败：' + err.message); el.hidden = true; return; }
   }
+  mapInfo();
+  town.start();
+  if (!town._userMoved) requestAnimationFrame(() => town.home()); // 名牌、底栏都排好后再取一次景
+  profile.onboarded = true; saveProfile();
+}
+function mapInfo() {
   const ev = currentEvent(), tr = weekTrend();
   town.setSeason(ev ? ev.deco : 'none'); town.setPoster(tr, ev); town.setBoutique(profile.brand);
   applyTod();
-  const nextLv = CAREER.find(lv => !profile.career[lv.id]);
+  const nextLv = levels().find(lv => !profile.career[lv.id]);
   const st = ev ? eventState(ev) : null;
   town.setBadges({
-    school: `${practiceStats().badges.length} 枚徽章`, commission: `${boardOrders().length} 单`, cafe: canClaimDaily() ? '可领取' : '', academy: nextLv ? `第 ${CAREER.indexOf(nextLv) + 1} 关` : '',
+    school: `${practiceStats().badges.length} 枚徽章`, commission: `${boardOrders().length} 单`, cafe: canClaimDaily() ? '可领取' : '', academy: nextLv ? `第 ${levels().indexOf(nextLv) + 1} 关` : '',
     runway: session.mode === 'week' ? '比赛中' : '', studio: session.mode !== 'free' ? '进行中' : '',
     gallery: `${ACHIEVEMENTS.filter(a => a.t(profile)).length}/${ACHIEVEMENTS.length}`,
     kiosk: st && st.n >= EVENT_GOAL && !st.claimed ? '可领奖' : `第${tr.key.week}周`, boutique: profile.brand ? '' : '可创立', station: profile.travel.passes.length ? '' : '新',
@@ -124,10 +134,9 @@ function openMapNow() {
   const evb = document.getElementById('mapEvt');
   if (ev) { evb.hidden = false; evb.innerHTML = `<i style="background:linear-gradient(135deg,${ev.palette.join(',')})"></i><span><b>${esc(ev.zh)}</b> 进行中 · ${st.n}/${EVENT_GOAL}</span>`; evb.onclick = () => enterLoc('kiosk'); }
   else evb.hidden = true;
-  town.start();
-  if (!town._userMoved) requestAnimationFrame(() => town.home()); // 名牌、底栏都排好后再取一次景
-  profile.onboarded = true; saveProfile();
 }
+/** 当前模式里的关卡：游戏模式只留不需要专业工具的 */
+const levels = () => isGame() ? CAREER.filter(lv => careerIsGame(lv.id)) : CAREER;
 export function photoFromStudio() { openPhoto({ ...X, openMap, back: () => X.onEnterStudio() }); }
 export function closeMap() { if (document.getElementById('map').hidden) return; cutTransition(closeMapNow); }
 function closeMapNow() { document.getElementById('map').hidden = true; if (town) town.stop(); X && X.setMapOpen && X.setMapOpen(false); X && X.onEnterStudio && X.onEnterStudio(); }
@@ -166,10 +175,11 @@ export function openHub() {
 
 // ---------- 工作室：订单看板 ----------
 function boardOrders() {
-  if (!profile.board || profile.board.length < 3) {
-    profile.board = [];
+  const proOnly = o => isGame() && PRO_ORDERS.includes(o.type), swap = !!profile.board && profile.board.some(proOnly);   // 需要专业工具的单子只在专业模式出现
+  if (!profile.board || profile.board.length < 3 || swap) {
+    profile.board = swap ? profile.board.filter(o => !proOnly(o)) : [];
     let seed = Date.now() % 1e9;
-    while (profile.board.length < 3 && seed < Date.now() % 1e9 + 400) { const o = makeOrder(seed++ * 7919); if (canUseGarment(o.garment) && !profile.board.some(b => b.type === o.type)) profile.board.push(o); }
+    while (profile.board.length < 3 && seed < Date.now() % 1e9 + 400) { const o = makeOrder(seed++ * 7919); if (canUseGarment(o.garment) && !proOnly(o) && !profile.board.some(b => b.type === o.type)) profile.board.push(o); }
     // 做工技能总等级 ≥ 5：报酬最高的一单变成精工单
     if (fineUnlocked() && profile.board.length) { const top = profile.board.reduce((a, b) => b.pay > a.pay ? b : a); top.fine = true; }
     saveProfile();
@@ -185,9 +195,10 @@ function trendTag(o) {
 }
 export function openBoard() {
   const os = boardOrders();
-  const b = dlg(`<h2>今日订单</h2><p class="note">选一位顾客接单。接单后人台会换成顾客的号型。报酬取决于需求、做工和加分项；同时符合本周潮流还能 ×1.3 或 ×2。</p>
+  const game = isGame(), strip = s => String(s).replace(/（现在[^）]*）/, '');
+  const b = dlg(`<h2>今日订单</h2><p class="note">${game ? '选一位客人接单，做到清单上的几条就能交付、赚金币。赶上本周流行，报酬还会翻倍。' : '选一位顾客接单。接单后人台会换成顾客的号型。报酬取决于需求、做工和加分项；同时符合本周潮流还能 ×1.3 或 ×2。'}</p>
     <div class="orders">${os.map((o, i) => { const t = orderType(o); return `<div class="order">${isRush(o) ? stamp('急', '急单 · 报酬 +20%', 'rush') : ''}${o.fine ? stamp('精', '精工单 · 做工达标 ×1.35', 'fine') : ''}<div class="oh">${avatarSVG(o.seed, o.gender, 64)}<div><b>${esc(o.name)}</b><small>${esc(t.occasion)} · ${esc(o.sizeId)} · ${esc(getGarment(o.garment).zh)}</small></div></div>
-      <p class="say">“${linkify(t.say)}”</p><ul>${t.checks.map(c => `<li class="${c.bonus ? 'bonus' : ''}">${linkify(c.zh)}</li>`).join('')}</ul>${trendTag(o)}
+      ${game && ORDER_EASY[o.type] ? `<p class="etask">${esc(ORDER_EASY[o.type].task)}</p>` : ''}<p class="say">“${linkify((game && ORDER_EASY[o.type]?.say) || t.say)}”</p><ul>${t.checks.map((c, i) => `<li class="${c.bonus ? 'bonus' : ''}">${linkify(game ? strip(easyCheck(o.type, i, ctx(), c.zh)) : c.zh)}</li>`).join('')}</ul>${trendTag(o)}
       <div class="of"><span class="pay">${money(o.pay)} 起</span><button class="pri" data-take="${i}">接单</button></div></div>`; }).join('')}</div>
     <div class="actions"><button id="reroll">换一批订单</button></div>`);
   b.querySelectorAll('[data-take]').forEach(x => x.onclick = () => takeOrder(os[+x.dataset.take]));
@@ -250,7 +261,7 @@ function deliverNow(craft) {
   session.order = null; session.mode = 'free'; saveSession();
   renderTop(); renderQuest();
   const b = dlg(`<div class="result">${g.stars ? `<span class="stampwrap">${stamp(g.stars >= 3 ? '优' : '完成', '裁梦工坊 · 验收')}</span>` : ''}<div class="rh">${avatarSVG(o.seed, o.gender, 96)}<div><h2>${esc(o.name)} 的评价</h2>${STAR(g.stars)}<p class="say">“${esc(g.quote)}”</p></div></div>
-    <div class="cols"><div><h3>需求</h3><ul class="chk">${g.res.map(r => `<li class="${r.ok ? 'ok' : ''} ${r.bonus ? 'bonus' : ''}">${esc(r.zh)}</li>`).join('')}</ul></div>
+    <div class="cols"><div><h3>需求</h3><ul class="chk">${g.res.map((r, i) => `<li class="${r.ok ? 'ok' : ''} ${r.bonus ? 'bonus' : ''}">${esc(isGame() ? easyCheck(o.type, i, c, r.zh) : r.zh)}</li>`).join('')}</ul></div>
     <div><h3>工艺</h3><ul class="chk">${g.craft.map(r => `<li class="${r.ok ? 'ok' : ''}">${esc(r.zh)}</li>`).join('')}</ul></div></div>
     ${rush ? `<p class="trendhit">急单加价 ×1.2</p>` : ''}
     ${craft ? `<p class="trendhit">做工分 ${craft.avg}（${craft.games.map(esc).join(' · ')}）${g.stars ? ` · 报酬 ×${cm.toFixed(2)}` : ''}</p>` : ''}
@@ -266,12 +277,14 @@ function deliverNow(craft) {
 // ---------- 生涯关卡 ----------
 export function openCareer() {
   let unlocked = true;
-  const html = CAREER.map((lv, i) => {
+  const LV = levels();
+  const html = LV.map((lv0, i) => {
+    const lv = isGame() ? { ...lv0, ...easyCareer(lv0, ctx()) } : lv0;
     const st = profile.career[lv.id]; const can = unlocked; unlocked = !!st;
-    const head = i === 0 || CAREER[i - 1].ch !== lv.ch ? `<h3>${esc(lv.ch)}</h3>` : '';
+    const head = i === 0 || LV[i - 1].ch !== lv.ch ? `<h3>${esc(lv.ch)}</h3>` : '';
     return `${head}<button class="lvl ${st ? 'done' : ''}" data-lv="${lv.id}" ${can ? '' : 'disabled'}><span class="n">${i + 1}</span><span class="grow"><b>${esc(lv.title)}</b><small>${can ? esc(lv.lesson.slice(0, 38)) + '…' : '完成上一关后解锁'}</small></span>${st ? '<span class="stars">★★★</span>' : `<span class="pay">${money(lv.reward)}</span>`}</button>`;
   }).join('');
-  const b = dlg(`<h2>设计师生涯</h2><p class="note">从学徒做到设计师：每关学一个打版或设计技巧。</p><div class="lvls">${html}</div>`, false);
+  const b = dlg(`<h2>设计师生涯</h2><p class="note">${isGame() ? '几个轻松的小关卡，做完有金币。更多关卡在专业模式里。' : '从学徒做到设计师：每关学一个打版或设计技巧。'}</p><div class="lvls">${html}</div>`, false);
   b.querySelectorAll('[data-lv]').forEach(x => x.onclick = () => startLevel(x.dataset.lv));
 }
 function startLevel(id) {
@@ -288,8 +301,8 @@ function finishLevel() {
   const up = first ? earn(lv.reward, 40) : null;
   if (!first) saveProfile();
   renderTop();
-  const i = CAREER.indexOf(lv), next = CAREER[i + 1];
-  const b = dlg(`<div class="result"><h2>关卡完成：${esc(lv.title)}</h2>${STAR(3)}<p class="gain">${first ? `${money(lv.reward, '+')} · 经验 +40` : '已完成过（无重复奖励）'}${up ? ` · <b class="lvup">升级！${esc(up.zh)}</b>` : ''}</p></div>
+  const LV = levels(), i = LV.indexOf(lv), next = i >= 0 ? LV[i + 1] : null, title = (isGame() && easyCareer(lv, ctx())?.title) || lv.title;
+  const b = dlg(`<div class="result"><h2>关卡完成：${esc(title)}</h2>${STAR(3)}<p class="gain">${first ? `${money(lv.reward, '+')} · 经验 +40` : '已完成过（无重复奖励）'}${up ? ` · <b class="lvup">升级！${esc(up.zh)}</b>` : ''}</p></div>
     <div class="actions"><button id="lvList">关卡列表</button>${next ? '<button class="pri" id="lvNext">下一关</button>' : ''}</div>`, false);
   b.querySelector('#lvList').onclick = openCareer;
   const n = b.querySelector('#lvNext'); if (n) n.onclick = () => startLevel(next.id);
@@ -329,11 +342,13 @@ function submitWeek() {
 }
 
 // ---------- 任务卡（3D 窗口左上）：可拖动、可收起 ----------
+export let toggleQuest = () => {};
 function initQuestCard() {
   const q = document.getElementById('quest'), bar = document.getElementById('qbar'), btn = document.getElementById('qMin');
   let st = {}; try { st = JSON.parse(store.getItem('atelier.quest') || '{}'); } catch (e) { /* 忽略 */ }
   // 手机横屏屏幕矮：任务卡默认收起，点「＋」展开
   if (st.min === undefined && window.matchMedia && (window.matchMedia('(max-height: 500px)').matches || window.matchMedia('(pointer: coarse) and (orientation: portrait)').matches)) st.min = true;
+  toggleQuest = on => { st.min = on === undefined ? !st.min : !on; save(); apply(); };
   const save = () => { try { store.setItem('atelier.quest', JSON.stringify(st)); } catch (e) { /* 忽略 */ } };
   const apply = () => {
     q.classList.toggle('min', !!st.min); btn.textContent = st.min ? '＋' : '—';
@@ -352,31 +367,39 @@ function ctx() { return designCtx({ flags: { ...(state.flags || {}), settled: X.
 let lastHTML = '';
 export function renderQuest() {
   const el = document.getElementById('questBody'); if (!el || !X) return;
-  let html = '';
+  let html = '', prog = null;
+  const game = isGame(), count = res => { const L = res.filter(r => !r.bonus); prog = [L.filter(r => r.ok).length, L.length]; };
   const li = r => `<li class="${r.ok ? 'ok' : ''} ${r.bonus ? 'bonus' : ''}">${linkify(r.zh)}</li>`;
   if (session.mode === 'studio' && session.order) {
     const o = session.order, t = orderType(o), c = ctx();
-    const res = t.checks.map(k => { let ok = false; try { ok = !!k.t(c); } catch (e) { /* */ } return { zh: k.zh, ok, bonus: k.bonus }; });
-    res.push({ zh: `号型 ${o.sizeId}`, ok: c.sizeId === o.sizeId && c.gender === o.gender });
-    html = `<div class="qh">${avatarSVG(o.seed, o.gender, 44)}<div><b>${esc(o.name)}</b>${isRush(o) ? stamp('急', '急单', 'rush') : ''}${o.fine ? stamp('精', '精工单', 'fine') : ''}<small>${esc(t.occasion)} · ${money(o.pay)}</small></div></div><p class="say">“${linkify(t.say)}”</p><ul class="chk">${res.map(li).join('')}</ul>
-      <div class="qa"><button data-q="drop">放弃</button><button data-q="vault" title="用以前做好的纸样直接交付">从仓库选</button><button class="pri" data-q="deliver">交付成衣</button></div>`;
+    const E = game && ORDER_EASY[o.type];
+    const res = t.checks.map((k, i) => { let ok = false; try { ok = !!k.t(c); } catch (e) { /* */ } return { zh: game ? easyCheck(o.type, i, c, k.zh) : k.zh, ok, bonus: k.bonus }; });
+    res.push({ zh: `${game ? '客人尺码' : '号型'} ${o.sizeId}`, ok: c.sizeId === o.sizeId && c.gender === o.gender }); count(res);
+    html = `<div class="qh">${avatarSVG(o.seed, o.gender, 44)}<div><b>${esc(o.name)}</b>${isRush(o) ? stamp('急', '急单', 'rush') : ''}${o.fine ? stamp('精', '精工单', 'fine') : ''}<small>${esc(t.occasion)} · ${money(o.pay)}</small></div></div>${E ? `<p class="etask">${esc(E.task)}</p>` : `<p class="say">“${linkify(t.say)}”</p>`}<ul class="chk">${res.map(li).join('')}</ul>
+      <div class="qa"><button data-q="drop">放弃</button>${game ? '' : '<button data-q="vault" title="用以前做好的纸样直接交付">从仓库选</button>'}<button class="pri" data-q="deliver">交付成衣</button></div>`;
   } else if (session.mode === 'career' && session.careerId) {
-    const st = careerStatus(session.careerId, ctx());
-    html = `<div class="qh"><span class="lvn">${CAREER.indexOf(st.lv) + 1}</span><div><b>${esc(st.lv.title)}</b><small>${esc(st.lv.ch)}</small></div></div><p class="say">${linkify(st.lv.lesson)}</p><ul class="chk">${st.res.map(li).join('')}</ul>
+    const st = careerStatus(session.careerId, ctx()), ez = game && easyCareer(st.lv, ctx()), no = levels().indexOf(st.lv) + 1;
+    if (ez) { st.lv = { ...st.lv, title: ez.title, lesson: ez.lesson }; st.res.forEach((r, i) => { r.zh = ez.steps[i] || r.zh; }); }
+    count(st.res);
+    html = game && !ez ? `<div class="qh"><div><b>这一关在专业模式里</b><small>设计师生涯</small></div></div><p class="say">这一关要用到专业模式的工具。切过去接着做，或者先退出，做点别的。</p><div class="qa"><button data-q="drop">退出关卡</button><button class="pri" data-q="pro">去专业模式</button></div>` : `<div class="qh"><span class="lvn">${no}</span><div><b>${esc(st.lv.title)}</b><small>${esc(st.lv.ch)}</small></div></div><p class="say">${linkify(st.lv.lesson)}</p><ul class="chk">${st.res.map(li).join('')}</ul>
       <div class="qa"><button data-q="drop">退出关卡</button><button class="pri" data-q="finish" ${st.done ? '' : 'disabled'}>完成关卡</button></div>`;
   } else if (session.mode === 'week' && session.week) {
     const th = THEMES.find(t => t.id === session.week.theme), c = ctx();
     const left = session.week.endAt ? Math.max(0, session.week.endAt - Date.now()) : null;
     if (left === 0) { setTimeout(submitWeek, 0); return; }
-    const res = th.checks.map(k => { let ok = false; try { ok = !!k.t(c); } catch (e) { /* */ } return { zh: k.zh, ok }; });
+    const res = th.checks.map(k => { let ok = false; try { ok = !!k.t(c); } catch (e) { /* */ } return { zh: k.zh, ok }; }); count(res);
     html = `<div class="qh"><i class="pal" style="background:linear-gradient(135deg,${th.palette.join(',')})"></i><div><b>时装周 · ${esc(th.zh)}</b><small>${left !== null ? `剩余 <b class="timer">${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}</b>` : '不限时'}</small></div></div><p class="say">${linkify(th.desc)}</p><ul class="chk">${res.map(li).join('')}</ul>
       <div class="qa"><button data-q="drop">放弃</button><button class="pri" data-q="submit">提交走秀</button></div>`;
   } else {
     const tr = weekTrend(), tm = trendMatch(ctx()), ev = currentEvent();
-    html = `<div class="qh"><div><b>自由创作</b><small>想要目标？回小镇去委托中心接一单</small></div></div>
+    html = game ? `<div class="qh"><div><b>还没有接单</b><small>接一位客人的单，做好交付就能赚金币</small></div></div><p class="say">本周流行，做进去报酬更高（已有 ${tm.n}/4）</p><ul class="chk">${tm.list.map(li).join('')}</ul>
+      <div class="qa"><button data-q="save">存进衣橱</button><button class="pri" data-q="board">去接单</button></div>` : `<div class="qh"><div><b>自由创作</b><small>想要目标？回小镇去委托中心接一单</small></div></div>
       <p class="say">本周潮流（符合 ${tm.n}/4）</p><ul class="chk">${tm.list.map(li).join('')}</ul>${ev ? `<p class="say">季节活动：<b>${esc(ev.zh)}</b></p>` : ''}
       <div class="qa"><button data-q="save">存进衣橱</button><button data-q="vault">纸样仓库</button><button class="pri" data-q="hub">回到小镇</button></div>`;
   }
+  const tk = document.getElementById('hudTask'), tt = prog ? `任务 ${prog[0]}/${prog[1]}` : '接任务';
+  if (tk.textContent !== tt) tk.textContent = tt;
+  tk.classList.toggle('done', !!prog && prog[0] === prog[1]);
   if (html === lastHTML) return;
   lastHTML = html; el.innerHTML = html;
   el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
@@ -385,6 +408,8 @@ export function renderQuest() {
     if (q === 'finish') finishLevel();
     if (q === 'submit') submitWeek();
     if (q === 'hub') openMap();
+    if (q === 'board') openBoard();
+    if (q === 'pro') X.setMode('pro');
     if (q === 'save') X.saveToWardrobe();
     if (q === 'vault') X.openVault();
     if (q === 'drop') { session.mode = 'free'; session.order = null; session.careerId = null; session.week = null; saveSession(); renderQuest(); }
@@ -476,12 +501,12 @@ const PATTERN_TIPS = [
 export function openCafe() {
   const can = canClaimDaily();
   const d = new Date(), idx = (d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate());
-  const theme = THEMES[idx % THEMES.length], tip = PATTERN_TIPS[idx % PATTERN_TIPS.length];
+  const theme = THEMES[idx % THEMES.length], tips = isGame() ? TIPS_EASY : PATTERN_TIPS, tip = tips[idx % tips.length];
   const b = dlg(`<h2>咖啡馆</h2><p class="note">喝杯咖啡，看看今天的灵感。</p>
     <div class="cafe"><div class="tipc"><h3>今日奖励</h3><p>连续来访 ${profile.streak || 0} 天。每天来一次可领纽扣，连续来访奖励更多。</p>
       <button class="pri" id="claim" ${can ? '' : 'disabled'}>${can ? '领取今日纽扣' : '今天已经领过了'}</button></div>
     <div class="tipc"><h3>今日灵感 · ${esc(theme.zh)}</h3><i style="display:block;height:44px;border-radius:10px;background:linear-gradient(135deg,${theme.palette.join(',')})"></i><p>${esc(theme.desc)}</p><button id="goWeek">去秀场挑战这个主题</button></div>
-    <div class="tipc" style="grid-column:1/-1"><h3>打版师小贴士</h3><p>${esc(tip)}</p></div></div>`, false);
+    <div class="tipc" style="grid-column:1/-1"><h3>${isGame() ? '搭配小贴士' : '打版师小贴士'}</h3><p>${esc(tip)}</p></div></div>`, false);
   b.querySelector('#claim').onclick = () => { const c = claimDaily(); if (c) { X.toast(`领取了 ${c} 纽扣`); renderTop(); openCafe(); } };
   b.querySelector('#goWeek').onclick = openWeek;
 }

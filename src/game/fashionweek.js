@@ -18,7 +18,7 @@ export const THEMES = [
   { id: 'punk', zh: '街头朋克', desc: '牛仔、皮革、铆钉，越叛逆越好。', palette: ['#1d1d1f', '#c4334f', '#c0c3c8'], checks: [
     C('牛仔或皮革', c => ['denim', 'leather'].includes(c.fabric.id)), C('铆钉或拉链', c => has(c, 'stud', 'zipper')), C('深色', c => c.lum < 0.4), C('至少 3 个配件', c => c.trimCount >= 3)] },
   { id: 'orient', zh: '东方雅韵', desc: '红与金、织锦与流苏，含蓄的华丽。', palette: ['#9b1d2a', '#c9a15e', '#f3e6d0'], checks: [
-    C('红色系', c => hueIn(c.hue, 340, 20) && c.sat > 0.3), C('提花织锦/缎面/双绉', c => ['jacquard', 'satin', 'crepe'].includes(c.fabric.id)), C('流苏、刺绣或胸针', c => has(c, 'tassel', 'embroidery', 'brooch', 'fringe')), C('修过领口或衣片（有弧线/省）', c => c.arcs > 0 || c.darts > 4)] },
+    C('红色系', c => hueIn(c.hue, 340, 20) && c.sat > 0.3), C('提花织锦/缎面/双绉', c => ['jacquard', 'satin', 'crepe'].includes(c.fabric.id)), C('流苏、刺绣或胸针', c => has(c, 'tassel', 'embroidery', 'brooch', 'fringe')), C('改过衣服的形状（领口或衣片）', c => c.arcs > 0 || c.darts > 4 || (c.editCount || 0) > 0)] },
   { id: 'bridal', zh: '高定婚纱', desc: '纯白、蕾丝、层层纱。', palette: ['#fbf7f0', '#efe3d6', '#d9c3b8'], checks: [
     C('白色/象牙色', c => c.lum > 0.85 && c.sat < 0.35), C('蕾丝/缎面/网纱/欧根纱', c => ['lace', 'satin', 'tulle', 'organza'].includes(c.fabric.id)), C('连衣裙', isDress), C('珍珠或蕾丝花边', c => has(c, 'pearl', 'pearls', 'lace'))] },
 ];

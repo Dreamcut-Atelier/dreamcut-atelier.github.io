@@ -1,0 +1,113 @@
+/* 游戏模式 / 专业模式：显隐都由 <html data-mode> 控制；欢迎页、切换开关、新手引导 */
+.gOnly{display:none!important}
+html[data-mode=game] button.gOnly{display:inline-flex!important;align-items:center;justify-content:center}
+html[data-mode=game] div.gOnly{display:flex!important}
+html[data-mode=game] .menu button.gOnly{display:block!important}
+
+/* ---- 切换开关 ---- */
+.modeseg{display:inline-flex;flex:0 0 auto;padding:2px;border-radius:999px;background:rgba(38,50,74,.10);box-shadow:inset 0 1px 2px rgba(38,50,74,.22)}
+.top .modeseg button{background:none!important;border:0!important;outline:0!important;box-shadow:none!important;border-radius:999px!important;padding:4px 12px!important;min-height:28px!important;font-size:13px;color:var(--ink);opacity:.72;transform:none!important;clip-path:none}
+.top .modeseg button.on{background:var(--ink)!important;color:#fff8ee!important;opacity:1}
+.modeseg i{font-style:normal}
+.top #modeSeg,.top #modeSeg button{display:inline-flex!important;align-items:center}
+.modeseg button:focus-visible{outline:2px solid var(--red)!important}
+
+/* ---- 游戏模式：做减法 ---- */
+html[data-mode=game] :is(#unitSeg,#bVault,#bImport,#bDrape,#bSew,#bExport,#hudLevel,.tb>.sep){display:none!important}
+html[data-mode=game] :is(#mSound,#mPractice,#mDrape,#mGrade,#mTech,#mVault,#mImport){display:none!important}
+html[data-mode=game] #mExport{display:block!important}
+html[data-mode=game] .top .tb>#bUndo,html[data-mode=game] .top .tb>#bRedo{display:inline-flex!important;align-items:center;justify-content:center}
+html[data-mode=game] .top .more{display:block!important}
+html[data-mode=game] #tools :is([data-tool=draw],[data-tool=dart],[data-tool=seam],[data-tool=measure],.chk){display:none!important}
+html[data-mode=game] #tools [data-tool]{min-height:40px;padding:6px 18px;font-size:15px}
+html[data-mode=game] #tabs :is([data-t=piece],[data-t=physics],[data-t=body],[data-t=game]){display:none!important}
+html[data-mode=game] #tabs{display:grid!important;grid-template-columns:1.1fr 1.1fr .8fr;gap:4px}
+html[data-mode=game] #tabs button{width:auto;min-width:0;max-width:none;padding-left:4px;padding-right:4px;min-height:40px;font-size:15px}
+.top .modeseg button::before,.top .modeseg button::after{display:none!important}
+html[data-mode=game] :is(.bigsw .kv,#rotRange){display:none!important}
+#hudTask{font-weight:700}#hudTask.done{background:#3c7a4a!important;color:#fff!important}
+
+/* 大按钮：一键穿上身 */
+.wear{position:absolute;left:0;right:0;bottom:62px;justify-content:center;pointer-events:none;z-index:3}
+#bWear{pointer-events:auto;min-height:56px;padding:10px 38px;font:700 21px/1.1 var(--fSerif);letter-spacing:.06em;color:#fff8ee;background:var(--red)!important;border:0;border-radius:999px;outline:1.5px dashed rgba(255,248,238,.6);outline-offset:-6px;box-shadow:0 4px 0 #7f1f1c,0 12px 26px rgba(120,30,25,.32)}
+#bWear:hover{filter:brightness(1.07)}#bWear:active{transform:translateY(3px);box-shadow:0 1px 0 #7f1f1c}
+html[data-mode=game] .ovBot{justify-content:center}
+/* 低频按钮：收成小图标 */
+html[data-mode=game] :is(#bRedress,#bCheck,#bDrag){font-size:0!important;width:36px;min-width:36px;height:36px;min-height:36px!important;padding:0!important;display:inline-flex;align-items:center;justify-content:center;opacity:.82}
+html[data-mode=game] :is(#bRedress,#bCheck,#bDrag):hover{opacity:1}
+html[data-mode=game] #bRedress::before{content:"↺";font-size:18px}
+html[data-mode=game] #bCheck::before{content:"✓";font-size:17px}
+html[data-mode=game] #bCheck.warn::before{content:"!";font-weight:700}
+html[data-mode=game] #bDrag::before{content:"✋";font-size:16px}
+
+.nudge{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;margin:8px 0}
+.nudge span{font-weight:600}.nudge small{color:var(--mute);font-weight:400;margin-left:8px;font-variant-numeric:tabular-nums}
+.nudge button{min-height:38px;padding:4px 12px;white-space:nowrap}
+.etask{font-weight:700;font-size:15px;line-height:1.5;margin:8px 0 6px;color:var(--ink)}
+
+/* ---- 欢迎页 ---- */
+.welcome{position:fixed;inset:0;z-index:90;display:grid;place-items:center;overflow:auto;padding:24px;background:var(--fiber),var(--dots) 0 0/14px 14px,#e6d5b2}
+.welcome[hidden]{display:none}
+.wbox{width:min(920px,100%);text-align:center}
+.wbrand svg{width:60px;height:60px;color:var(--red)}
+.wbrand h1{font:700 clamp(34px,6vw,58px)/1.1 var(--fSerif);color:var(--ink);margin:2px 0 4px;letter-spacing:.06em}
+.wbrand small{font:20px var(--fHand);color:var(--red)}
+.wgo{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:34px 0 20px}
+.wcard{position:relative;display:flex;flex-direction:column;align-items:center;gap:16px;padding:30px 24px 28px;border-radius:14px;background:#f8f0de;border:0;outline:1.5px dashed rgba(38,50,74,.35);outline-offset:-8px;box-shadow:0 3px 0 #b89b6e,0 14px 30px rgba(60,44,20,.16);white-space:normal}
+.wcard.main{background:var(--red);color:#fff8ee;outline-color:rgba(255,248,238,.55);box-shadow:0 4px 0 #7f1f1c,0 16px 34px rgba(120,30,25,.28)}
+.wcard:hover{transform:translateY(-3px)}
+.wcard svg{width:150px;height:112px;flex:none}
+.wt{display:block}.wcard b{display:block;font:700 27px/1.25 var(--fSerif)}
+.wcard b i{display:block;font:600 16px/1.5 var(--fSans)}
+.wcard small{display:block;font:15px/1.6 var(--fSans);margin-top:8px;opacity:.92}
+.wlast{display:none;position:absolute;top:16px;right:18px;font:600 12px var(--fSans);padding:3px 9px;border-radius:99px;background:#e7c36a;color:#26324a}
+.wcard.last .wlast{display:block}
+.wnote{color:var(--ink);opacity:.78;font-size:14px;margin:0}
+.brand{cursor:pointer}
+.toast{z-index:95}
+
+/* ---- 新手引导 ---- */
+.tour{position:fixed;inset:0;z-index:45;pointer-events:none}
+.tour.off{display:none}
+.tspot{position:fixed;border-radius:12px;box-shadow:0 0 0 3px #e7c36a,0 0 0 9999px rgba(28,34,50,.46);transition:left .25s,top .25s,width .25s,height .25s}
+.tspot::after{content:"";position:absolute;inset:-3px;border-radius:14px;border:3px solid #e7c36a;animation:tping 1.5s ease-out infinite}
+@keyframes tping{from{transform:scale(1);opacity:.9}to{transform:scale(1.06);opacity:0}}
+.tbub{position:fixed;width:min(320px,calc(100vw - 16px));pointer-events:auto;background:#fffaf0;color:#26324a;border-radius:14px;padding:16px 18px 14px;box-shadow:0 14px 40px rgba(20,24,40,.35)}
+.tbub .tt{margin:0;font:700 18px/1.45 var(--fSans)}.tbub .ts{margin:6px 0 0;font-size:14px;line-height:1.5;opacity:.8}.tbub .ts:empty{display:none}
+.ta{display:flex;align-items:center;gap:8px;margin-top:12px}.td{flex:1;display:flex;gap:6px}
+.td i{width:8px;height:8px;border-radius:50%;background:rgba(38,50,74,.22)}.td i.on{background:var(--red)}.td i.ok{background:#3c7a4a}
+.tbub button{min-height:38px;padding:4px 14px}
+.tbub::before{content:"";position:absolute;width:14px;height:14px;background:#fffaf0;transform:rotate(45deg)}
+.tbub[data-side=l]::before{left:-6px;top:calc(50% - 7px)}.tbub[data-side=r]::before{right:-6px;top:calc(50% - 7px)}
+.tbub[data-side=b]::before{bottom:-6px;left:calc(50% - 7px)}.tbub[data-side=t]::before{top:-6px;left:calc(50% - 7px)}
+.tbub[data-side=""]::before{display:none}
+.tconf{position:fixed;inset:0;overflow:hidden}.tconf i{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;animation:tfall 2.4s ease-in forwards}
+@keyframes tfall{to{transform:translateY(105vh) rotate(560deg)}}
+
+/* ---- 小屏 ---- */
+@media (max-width:1280px){.top .modeseg i{display:none}}
+@media (max-width:860px){html[data-mode=game] .hud #bShop{display:none}html[data-mode=game] .menu #mShop{display:block!important}}
+@media (max-width:700px){
+  .wgo{grid-template-columns:1fr;gap:16px;margin:22px 0 14px}.wcard{flex-direction:row;text-align:left;padding:20px 18px;gap:14px}.wcard svg{width:84px;height:66px}.wcard b{font-size:21px}.wcard b i{font-size:14px}.wcard small{font-size:14px;margin-top:4px}.wlast{top:auto;bottom:12px}
+}
+@media (max-width:600px){
+  html[data-mode=game] #bSound{display:none!important}html[data-mode=game] #mSound{display:block!important}
+  .top{gap:3px!important;padding:0 5px!important}html[data-mode=game] .top :is(.hud,.tb){gap:3px;margin-left:0}html[data-mode=game] .top .tb{margin-left:auto}
+  html[data-mode=game] .top :is(.hud,.tb,.more)>button{padding:4px 8px!important;font-size:13px}
+  .top .modeseg button{padding:4px 8px!important}
+}
+@media (pointer:coarse) and (orientation:portrait) and (min-width:700px){html[data-mode=game] .hud #bShop{display:inline-flex}}
+@media (orientation:landscape) and (max-height:500px){
+  .welcome{padding:10px 24px}.wbrand svg{display:none}.wbrand h1{display:inline;font-size:28px}.wbrand small{margin-left:10px;font-size:16px}
+  .wgo{margin:12px 0 10px;gap:14px}.wcard{flex-direction:row;text-align:left;padding:18px 16px;gap:12px}.wcard svg{width:76px;height:58px}.wcard b{font-size:19px}.wcard b i{font-size:13px}.wcard small{font-size:13px;margin-top:4px}.wnote{font-size:12.5px}
+  .wear{bottom:46px}#bWear{min-height:44px;font-size:17px;padding:6px 26px}
+  .tbub{width:min(290px,60vw);padding:12px 14px 10px}.tbub .tt{font-size:16px}.tbub .ts{font-size:13px}
+  html[data-mode=game] #tools [data-tool]{padding:3px 14px;font-size:14px}
+}
+/* 专业模式在小屏上也要有「⋯」菜单（放码、工艺单、仓库、导入都从这里进） */
+.top .more{display:block!important}
+@media (max-width:860px){.menu .mOnly{display:block}html[data-mode=pro] .top .tb>#bUndo{display:inline-flex!important;align-items:center;justify-content:center}}
+@media (max-width:600px){html[data-mode=pro] #unitSeg{display:none!important}html[data-mode=pro] .top :is(.hud,.tb,.more)>button{padding:4px 6px!important;font-size:12.5px}}
+.mfull{display:inline-flex;align-items:center;gap:inherit}.mnum{display:none;align-items:center;gap:3px}
+@media (max-width:600px){.mfull{display:none}.mnum{display:inline-flex}.top .pill{padding:3px 6px 3px 4px}}
+@media (max-width:600px){html[data-mode=game] .orders{grid-template-columns:minmax(0,1fr)}html[data-mode=pro] .top .modeseg button{padding:4px 6px!important}html[data-mode=pro] .top{gap:2px!important}}
